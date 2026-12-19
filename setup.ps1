@@ -4,7 +4,8 @@
     [switch]$SkipFrontend
 )
 
-$ErrorActionPreference = "Stop"
+# Avoid PowerShell 5.1 terminating on harmless stderr output from native tools (pip, py, npm, winget)
+$ErrorActionPreference = "Continue"
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ProjectRoot
 
@@ -20,49 +21,75 @@ function Refresh-SessionPath {
     $env:Path = "$machine;$user"
 }
 
-function Find-Python {
-    $candidates = @("py", "python")
-    foreach ($cmd in $candidates) {
-        $found = Get-Command $cmd -ErrorAction SilentlyContinue
-        if ($found) {
-            try {
-                if ($cmd -eq "py") {
-                    $ver = & py -3 --version 2>&1
-                    if ($LASTEXITCODE -eq 0 -and $ver -match "Python 3\.(1[1-9]|[2-9][0-9])") {
-                        return @("py", "-3")
-                    }
-                } else {
-                    $ver = & python --version 2>&1
-                    if ($LASTEXITCODE -eq 0 -and $ver -match "Python 3\.(1[1-9]|[2-9][0-9])") {
-                        return @("python")
-                    }
-                }
-            } catch {}
+function Probe-PythonExe {
+    param(
+        [string]$Exe,
+        [string[]]$ExtraArgs = @()
+    )
+    $cmd = Get-Command $Exe -ErrorAction SilentlyContinue
+    if (-not $cmd) { return $null }
+
+    try {
+        $probeCode = "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}|{sys.executable}')"
+        if ($ExtraArgs.Count -gt 0) {
+            $raw = & $Exe $ExtraArgs -c $probeCode 2>$null
+        } else {
+            $raw = & $Exe -c $probeCode 2>$null
         }
+        if ($LASTEXITCODE -ne 0 -or -not $raw) { return $null }
+        $lines = @($raw)
+        $line = $lines[0].ToString().Trim()
+        if ($line -match "^(\d+)\.(\d+)\.(\d+)\|(.+)$") {
+            $major = [int]$Matches[1]
+            $minor = [int]$Matches[2]
+            $fullVer = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
+            $resolvedExe = $Matches[4].Trim()
+            if ($major -eq 3 -and $minor -ge 11 -and $minor -le 13 -and (Test-Path $resolvedExe)) {
+                return @{
+                    Exe = $resolvedExe
+                    Version = $fullVer
+                }
+            }
+        }
+    } catch {}
+    return $null
+}
+
+function Find-CompatiblePython {
+    # Prefer Python 3.13, 3.12, 3.11 (guaranteed prebuilt wheels for faster-whisper / ctranslate2 / onnxruntime / CUDA)
+    $probes = @(
+        @{ Exe = "py"; Args = @("-3.13") },
+        @{ Exe = "py"; Args = @("-3.12") },
+        @{ Exe = "py"; Args = @("-3.11") },
+        @{ Exe = "python"; Args = @() },
+        @{ Exe = "python3"; Args = @() }
+    )
+    foreach ($p in $probes) {
+        $res = Probe-PythonExe -Exe $p.Exe -ExtraArgs $p.Args
+        if ($res) { return $res }
     }
     return $null
 }
 
-# 1. Check Python 3.11+
-Write-Host "[1/5] Checking Python 3.11+..." -ForegroundColor Yellow
-$pyCmd = Find-Python
-if (-not $pyCmd) {
+# 1. Check Python 3.11 - 3.13
+Write-Host "[1/5] Checking Python 3.11 - 3.13..." -ForegroundColor Yellow
+$pyInfo = Find-CompatiblePython
+if (-not $pyInfo) {
     $winget = Get-Command winget -ErrorAction SilentlyContinue
     if ($winget) {
-        Write-Host "      Python 3.11+ not found. Installing Python 3.13 via winget..." -ForegroundColor Cyan
+        Write-Host "      Compatible Python (3.11-3.13) not found. Installing Python 3.13 via winget..." -ForegroundColor Cyan
         & winget install -e --id Python.Python.3.13 --accept-package-agreements --accept-source-agreements
         Refresh-SessionPath
-        $pyCmd = Find-Python
+        $pyInfo = Find-CompatiblePython
     }
 }
-if (-not $pyCmd) {
-    Write-Host "[ERROR] Python 3.11+ is required. Install from https://www.python.org/downloads/ (check 'Add Python to PATH') and re-run setup.ps1." -ForegroundColor Red
+if (-not $pyInfo) {
+    Write-Host "[ERROR] Python 3.11, 3.12, or 3.13 (64-bit) is required for prebuilt Whisper/CUDA wheels." -ForegroundColor Red
+    Write-Host "        Install Python 3.13 from https://www.python.org/downloads/ (check 'Add Python to PATH') and re-run start.bat." -ForegroundColor Red
     exit 1
 }
-$pyExe = $pyCmd[0]
-$pyArgs = if ($pyCmd.Length -gt 1) { $pyCmd[1..($pyCmd.Length - 1)] } else { @() }
-$pyVerText = (& $pyExe @pyArgs --version 2>&1)
-Write-Host "      Found: $pyVerText" -ForegroundColor Green
+$pyExe = $pyInfo.Exe
+Write-Host "      Found: Python $($pyInfo.Version) ($pyExe)" -ForegroundColor Green
 
 # 2. Check FFmpeg (bundled tools\ffmpeg\bin OR system PATH)
 Write-Host "[2/5] Checking FFmpeg..." -ForegroundColor Yellow
@@ -89,9 +116,14 @@ if (Test-Path $bundledFfmpeg) {
 
 # 3. Create Python virtual environment
 Write-Host "[3/5] Preparing Python virtual environment (backend\.venv)..." -ForegroundColor Yellow
-$venvPython = Join-Path $ProjectRoot "backend\.venv\Scripts\python.exe"
+$venvDir = Join-Path $ProjectRoot "backend\.venv"
+$venvPython = Join-Path $venvDir "Scripts\python.exe"
 if (-not (Test-Path $venvPython)) {
-    & $pyExe @pyArgs -m venv (Join-Path $ProjectRoot "backend\.venv")
+    & $pyExe -m venv $venvDir
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $venvPython)) {
+        Write-Host "[ERROR] Failed to create virtual environment at $venvDir." -ForegroundColor Red
+        exit 1
+    }
 }
 & $venvPython -m pip install --upgrade pip --quiet
 Write-Host "      Installing core dependencies (FastAPI, yt-dlp, faster-whisper, OpenCC, jieba)..." -ForegroundColor Cyan
@@ -109,10 +141,12 @@ if (-not $CpuOnly) {
     $nvidiaSmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
     if ($nvidiaSmi) {
         try {
-            $smiOut = (& nvidia-smi --query-gpu=name --format=csv,noheader 2>$null | Select-Object -First 1)
-            if ($LASTEXITCODE -eq 0 -and $smiOut -and $smiOut.Trim().Length -gt 0) {
+            $rawSmi = & nvidia-smi "--query-gpu=name" "--format=csv,noheader" 2>$null
+            $smiExit = $LASTEXITCODE
+            $smiLines = @($rawSmi)
+            if ($smiExit -eq 0 -and $smiLines.Count -gt 0 -and $smiLines[0] -and $smiLines[0].ToString().Trim().Length -gt 0) {
                 $hasNvidiaGpu = $true
-                $gpuName = $smiOut.Trim()
+                $gpuName = $smiLines[0].ToString().Trim()
             }
         } catch {}
     }
@@ -165,3 +199,4 @@ if (Test-Path $distIndex) {
 Write-Host ""
 Write-Host "Setup complete! Double-click start.bat to launch TubeForge Studio." -ForegroundColor Green
 Write-Host ""
+exit 0
