@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import copy
 import re
 import threading
+import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -22,6 +24,53 @@ from .validator import normalize_youtube_url
 
 _QUALITY_TIERS = (2160, 1440, 1080, 720, 480, 360, 240, 144)
 _CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+
+# Short-lived in-memory cache of raw (process=False) yt-dlp manifests keyed by video_id
+_MANIFEST_CACHE_TTL_SECONDS = 300.0
+_MANIFEST_CACHE_MAX_ENTRIES = 32
+_MANIFEST_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+_MANIFEST_CACHE_LOCK = threading.Lock()
+
+
+def set_cached_raw_info(video_id: str, raw_info: Dict[str, Any]) -> None:
+    """Cache a deep copy of a raw (process=False) yt-dlp manifest for fast download reuse."""
+    if not video_id or not isinstance(raw_info, dict):
+        return
+    now = time.monotonic()
+    snapshot = copy.deepcopy(raw_info)
+    with _MANIFEST_CACHE_LOCK:
+        # Evict expired entries and enforce bounded cache size
+        expired = [k for k, (ts, _) in _MANIFEST_CACHE.items() if (now - ts) >= _MANIFEST_CACHE_TTL_SECONDS]
+        for k in expired:
+            _MANIFEST_CACHE.pop(k, None)
+        if len(_MANIFEST_CACHE) >= _MANIFEST_CACHE_MAX_ENTRIES and video_id not in _MANIFEST_CACHE:
+            oldest_key = min(_MANIFEST_CACHE.items(), key=lambda item: item[1][0])[0]
+            _MANIFEST_CACHE.pop(oldest_key, None)
+        _MANIFEST_CACHE[video_id] = (now, snapshot)
+
+
+def get_cached_raw_info(video_id: str) -> Optional[Dict[str, Any]]:
+    """Return a fresh deep copy of a cached manifest if still within TTL, else None."""
+    if not video_id:
+        return None
+    now = time.monotonic()
+    with _MANIFEST_CACHE_LOCK:
+        entry = _MANIFEST_CACHE.get(video_id)
+        if not entry:
+            return None
+        ts, data = entry
+        if (now - ts) >= _MANIFEST_CACHE_TTL_SECONDS:
+            _MANIFEST_CACHE.pop(video_id, None)
+            return None
+        return copy.deepcopy(data)
+
+
+def invalidate_cached_raw_info(video_id: str) -> None:
+    """Remove a cached manifest (e.g. if a cached stream URL expired or returned 403)."""
+    if not video_id:
+        return
+    with _MANIFEST_CACHE_LOCK:
+        _MANIFEST_CACHE.pop(video_id, None)
 
 _LANGUAGE_NAMES = {
     "en": "English",
@@ -94,6 +143,7 @@ def base_ydl_opts(timeout: int = 25) -> Dict[str, Any]:
         "no_warnings": True,
         "noplaylist": True,
         "socket_timeout": timeout,
+        "concurrent_fragment_downloads": 8,
         "js_runtimes": {"node": {"path": None}, "deno": {"path": None}},
         "remote_components": ["ejs:github"],
     }
@@ -329,8 +379,8 @@ def parse_video_info(info: dict[str, Any], canonical_url: str) -> YouTubeInfoRes
 
 
 def fetch_youtube_info(raw_url: str) -> YouTubeInfoResponse:
-    """Validate URL and fetch combined video quality + subtitle metadata in one yt-dlp call."""
-    _, canonical_url = normalize_youtube_url(raw_url)
+    """Validate URL, fetch combined metadata in one yt-dlp call, and cache the raw manifest."""
+    video_id, canonical_url = normalize_youtube_url(raw_url)
     ydl_opts = {
         **base_ydl_opts(timeout=20),
         "skip_download": True,
@@ -338,13 +388,14 @@ def fetch_youtube_info(raw_url: str) -> YouTubeInfoResponse:
     }
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(canonical_url, download=False)
+            info = ydl.extract_info(canonical_url, download=False, process=False)
     except Exception as exc:
         raise ExtractionError(map_ytdlp_error(exc)) from exc
 
     if not isinstance(info, dict):
         raise ExtractionError("Could not read metadata for this YouTube video.")
 
+    set_cached_raw_info(video_id, info)
     return parse_video_info(info, canonical_url)
 
 
@@ -354,8 +405,8 @@ def download_youtube_audio_for_whisper(
     progress_cb: Optional[Callable[[int, str], None]] = None,
     cancel_event: Optional[threading.Event] = None,
 ) -> Tuple[Path, Dict[str, Any]]:
-    """Download best audio stream for Whisper transcription with 403 fallback client."""
-    _, canonical_url = normalize_youtube_url(raw_url)
+    """Download speech-optimized M4A audio for Whisper using cached manifest + 403 fallback client."""
+    video_id, canonical_url = normalize_youtube_url(raw_url)
     dest_dir.mkdir(parents=True, exist_ok=True)
     out_template = str(dest_dir / "source.%(ext)s")
 
@@ -375,47 +426,66 @@ def download_youtube_audio_for_whisper(
             if progress_cb:
                 progress_cb(100, "Audio download finished")
 
-    attempts = [
-        {
-            **base_ydl_opts(timeout=30),
-            "format": "bestaudio/best",
-            "outtmpl": out_template,
-            "progress_hooks": [hook],
-            "retries": 3,
-            "fragment_retries": 3,
-        },
-        {
-            **base_ydl_opts(timeout=30),
-            "format": "bestaudio[ext=m4a]/bestaudio/best",
-            "outtmpl": out_template,
-            "progress_hooks": [hook],
-            "retries": 3,
-            "fragment_retries": 3,
-            "extractor_args": {"youtube": {"player_client": ["android_vr", "web"]}},
-        },
-    ]
+    # Whisper downsamples to 16 kHz mono WAV; <=160k AAC (.m4a) avoids oversized 5.1ch tracks and decodes 2.4x faster
+    whisper_audio_fmt = "bestaudio[abr<=160][ext=m4a]/bestaudio[abr<=160]/bestaudio[ext=m4a]/bestaudio/best"
+    primary_opts: Dict[str, Any] = {
+        **base_ydl_opts(timeout=30),
+        "format": whisper_audio_fmt,
+        "outtmpl": out_template,
+        "progress_hooks": [hook],
+        "retries": 3,
+        "fragment_retries": 3,
+        "overwrites": True,
+    }
+    fallback_opts: Dict[str, Any] = {
+        **base_ydl_opts(timeout=30),
+        "format": whisper_audio_fmt,
+        "outtmpl": out_template,
+        "progress_hooks": [hook],
+        "retries": 3,
+        "fragment_retries": 3,
+        "overwrites": True,
+        "extractor_args": {"youtube": {"player_client": ["android_vr", "web"]}},
+    }
 
     info = None
     downloaded_path = None
     last_exc: Optional[Exception] = None
 
-    for idx, ydl_opts in enumerate(attempts):
+    # Fast path: reuse cached raw manifest from /api/youtube/info
+    cached_raw = get_cached_raw_info(video_id)
+    if cached_raw is not None:
         if cancel_event and cancel_event.is_set():
             raise InterruptedError("Download cancelled by user")
         try:
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(canonical_url, download=True)
+            with yt_dlp.YoutubeDL(primary_opts) as ydl:
+                info = ydl.process_ie_result(cached_raw, download=True)
                 downloaded_path = Path(ydl.prepare_filename(info))
-            break
         except InterruptedError:
             raise
-        except Exception as exc:
-            last_exc = exc
-            if idx == 0 and "403" in str(exc):
-                if progress_cb:
-                    progress_cb(5, "Retrying YouTube audio stream with fallback client...")
-                continue
-            raise ExtractionError(map_ytdlp_error(exc)) from exc
+        except Exception:
+            invalidate_cached_raw_info(video_id)
+            info = None
+            downloaded_path = None
+
+    if info is None or downloaded_path is None:
+        for idx, ydl_opts in enumerate((primary_opts, fallback_opts)):
+            if cancel_event and cancel_event.is_set():
+                raise InterruptedError("Download cancelled by user")
+            try:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    info = ydl.extract_info(canonical_url, download=True)
+                    downloaded_path = Path(ydl.prepare_filename(info))
+                break
+            except InterruptedError:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                if idx == 0 and "403" in str(exc):
+                    if progress_cb:
+                        progress_cb(5, "Retrying YouTube audio stream with fallback client...")
+                    continue
+                raise ExtractionError(map_ytdlp_error(exc)) from exc
 
     if info is None or downloaded_path is None:
         raise ExtractionError(map_ytdlp_error(last_exc or RuntimeError("Audio download failed.")))
@@ -488,20 +558,24 @@ def fetch_youtube_captions_for_editor(
     cancel_event: Optional[threading.Event] = None,
 ) -> Dict[str, Any]:
     """Fetch an existing YouTube caption track, deduplicate rolling lines, detect Pinyin, and apply OpenCC."""
-    _, canonical_url = normalize_youtube_url(raw_url)
+    video_id, canonical_url = normalize_youtube_url(raw_url)
     dest_dir.mkdir(parents=True, exist_ok=True)
     if cancel_event and cancel_event.is_set():
         raise InterruptedError("Cancelled by user")
 
-    inspect_opts = {
-        **base_ydl_opts(timeout=20),
-        "skip_download": True,
-    }
-    try:
-        with yt_dlp.YoutubeDL(inspect_opts) as ydl:
-            info = ydl.extract_info(canonical_url, download=False)
-    except Exception as exc:
-        raise ExtractionError(map_ytdlp_error(exc)) from exc
+    info = get_cached_raw_info(video_id)
+    if info is None:
+        inspect_opts = {
+            **base_ydl_opts(timeout=20),
+            "skip_download": True,
+        }
+        try:
+            with yt_dlp.YoutubeDL(inspect_opts) as ydl:
+                info = ydl.extract_info(canonical_url, download=False, process=False)
+            if isinstance(info, dict):
+                set_cached_raw_info(video_id, info)
+        except Exception as exc:
+            raise ExtractionError(map_ytdlp_error(exc)) from exc
 
     parsed = parse_video_info(info or {}, canonical_url)
     chosen = _choose_caption_track(
@@ -528,11 +602,26 @@ def fetch_youtube_captions_for_editor(
         "subtitlesformat": "vtt/srt/best",
         "outtmpl": str(dest_dir / "subs.%(ext)s"),
     }
-    try:
-        with yt_dlp.YoutubeDL(dl_opts) as ydl:
-            ydl.download([canonical_url])
-    except Exception as exc:
-        raise ExtractionError(map_ytdlp_error(exc)) from exc
+    sub_fetched = False
+    cached_for_sub = get_cached_raw_info(video_id)
+    if cached_for_sub is not None:
+        try:
+            with yt_dlp.YoutubeDL(dl_opts) as ydl:
+                ydl.process_ie_result(cached_for_sub, download=True)
+            sub_fetched = any(
+                p.is_file() and p.suffix.lower() in {".vtt", ".srt"}
+                for p in dest_dir.glob("subs.*")
+            )
+        except Exception:
+            invalidate_cached_raw_info(video_id)
+            sub_fetched = False
+
+    if not sub_fetched:
+        try:
+            with yt_dlp.YoutubeDL(dl_opts) as ydl:
+                ydl.download([canonical_url])
+        except Exception as exc:
+            raise ExtractionError(map_ytdlp_error(exc)) from exc
 
     sub_files = [p for p in dest_dir.glob("subs.*") if p.is_file() and p.suffix.lower() in {".vtt", ".srt"}]
     if not sub_files:

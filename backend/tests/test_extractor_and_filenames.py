@@ -1,6 +1,14 @@
 """Tests for unified YouTube metadata parsing, quality tiers, subtitle grouping, and filenames."""
 
-from backend.services.youtube import map_ytdlp_error, parse_video_info
+from backend.services.downloader import _build_audio_format_selector
+from backend.services.youtube import (
+    base_ydl_opts,
+    get_cached_raw_info,
+    invalidate_cached_raw_info,
+    map_ytdlp_error,
+    parse_video_info,
+    set_cached_raw_info,
+)
 from backend.utils.filenames import build_content_disposition, sanitize_filename
 
 
@@ -54,3 +62,27 @@ def test_windows_filename_sanitization_and_disposition() -> None:
     header = build_content_disposition("简体中文 [1080p].mp4")
     assert "filename*=UTF-8''" in header
     assert "%E7%AE%80%E4%BD%93%E4%B8%AD%E6%96%87" in header
+
+
+def test_manifest_cache_isolation_and_download_optimizations() -> None:
+    assert base_ydl_opts().get("concurrent_fragment_downloads") == 8
+    assert _build_audio_format_selector("m4a", "best") == "bestaudio[ext=m4a]/bestaudio/best"
+    assert "abr<=192" in _build_audio_format_selector("mp3", "192")
+    assert "abr<=128" in _build_audio_format_selector("mp3", "128")
+
+    raw = {"id": "abc12345678", "title": "Cached Video", "formats": [{"ext": "m4a"}]}
+    set_cached_raw_info("abc12345678", raw)
+
+    # Mutating original or returned copy must not corrupt cached snapshot
+    raw["title"] = "Mutated Original"
+    first = get_cached_raw_info("abc12345678")
+    assert first is not None
+    assert first["title"] == "Cached Video"
+    first["title"] = "Mutated Copy"
+
+    second = get_cached_raw_info("abc12345678")
+    assert second is not None
+    assert second["title"] == "Cached Video"
+
+    invalidate_cached_raw_info("abc12345678")
+    assert get_cached_raw_info("abc12345678") is None

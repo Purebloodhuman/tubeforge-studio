@@ -18,7 +18,7 @@ Unified local Windows web application combining **YouTube video, audio, and subt
 
 ## Quick Start for Users (GitHub Release ZIP — No Node.js Required)
 
-1. Download **`TubeForge-Studio-v0.1-Windows.zip`** from **GitHub Releases** and unzip it anywhere (e.g. `C:\Apps\TubeForge-Studio`).
+1. Download **`TubeForge-Studio-v0.2-Windows.zip`** from **GitHub Releases** and unzip it anywhere (e.g. `C:\Apps\TubeForge-Studio`).
 2. Double-click **`start.bat`**.
    - On first run, `setup.ps1` automatically:
      - Checks Python 3.11+ and FFmpeg (installing via `winget` if missing, or using bundled `tools\ffmpeg\bin` if present).
@@ -56,10 +56,10 @@ Run this on your machine to build `frontend/dist` and package a clean ZIP ready 
 
 ```powershell
 # Standard portable ZIP (~150 KB — setup.ps1 auto-detects/installs FFmpeg on user's PC)
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.1
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.2
 
 # Self-contained ZIP with ffmpeg.exe + ffprobe.exe bundled inside tools\ffmpeg\bin
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.1 -IncludeFfmpeg
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.2 -IncludeFfmpeg
 ```
 
 ---

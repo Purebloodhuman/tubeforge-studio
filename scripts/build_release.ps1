@@ -1,7 +1,7 @@
 ﻿param(
     [switch]$IncludeFfmpeg,
     [switch]$SkipFrontendBuild,
-    [string]$Version = "v0.1"
+    [string]$Version = "v0.2"
 )
 
 $ErrorActionPreference = "Stop"
