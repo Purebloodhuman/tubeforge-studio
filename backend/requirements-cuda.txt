@@ -1,0 +1,3 @@
+# NVIDIA CUDA 12 runtime DLLs (only needed on machines with an NVIDIA GPU)
+nvidia-cublas-cu12>=12.4.5.8
+nvidia-cudnn-cu12>=9.1.0.70
