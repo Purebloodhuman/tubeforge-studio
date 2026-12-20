@@ -118,6 +118,11 @@ export function SubtitleOptions({
 
   const effectiveMode: SubtitleSubMode = sourceTab === 'upload' ? 'whisper' : subMode;
   const effectiveIsGpu = device === 'cuda' || (device === 'auto' && cudaAvailable);
+  const showWhisperHanziScript =
+    language === 'auto' || language === 'zh' || language === 'yue';
+  const showCaptionHanziScript =
+    selectedCaptionLang === '' ||
+    /^(zh|yue|cmn)/i.test(selectedCaptionLang.trim());
 
   return (
     <div className="space-y-4">
@@ -161,7 +166,9 @@ export function SubtitleOptions({
 
       {effectiveMode === 'whisper' ? (
         <div className="space-y-3.5">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div
+            className={`grid grid-cols-1 gap-3 ${showWhisperHanziScript ? 'sm:grid-cols-2' : ''}`}
+          >
             <div className="space-y-1.5">
               <label
                 htmlFor="lang-select"
@@ -185,22 +192,24 @@ export function SubtitleOptions({
               </select>
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="zh-script-select" className="block text-xs font-medium text-slate-300">
-                Chinese Hanzi Script
-              </label>
-              <select
-                id="zh-script-select"
-                value={chineseScript}
-                disabled={isTranscribing}
-                onChange={(e) => onChineseScriptChange(e.target.value as ChineseScript)}
-                className="bento-input w-full px-2.5 py-2 rounded-xl text-xs cursor-pointer"
-              >
-                <option value="simplified">Simplified (简体中文 • OpenCC)</option>
-                <option value="traditional">Traditional (繁體中文 • OpenCC)</option>
-                <option value="auto">Auto (Raw Whisper Output)</option>
-              </select>
-            </div>
+            {showWhisperHanziScript && (
+              <div className="space-y-1.5">
+                <label htmlFor="zh-script-select" className="block text-xs font-medium text-slate-300">
+                  Chinese Hanzi Script
+                </label>
+                <select
+                  id="zh-script-select"
+                  value={chineseScript}
+                  disabled={isTranscribing}
+                  onChange={(e) => onChineseScriptChange(e.target.value as ChineseScript)}
+                  className="bento-input w-full px-2.5 py-2 rounded-xl text-xs cursor-pointer"
+                >
+                  <option value="simplified">Simplified (简体中文 • OpenCC)</option>
+                  <option value="traditional">Traditional (繁體中文 • OpenCC)</option>
+                  <option value="auto">Auto (Raw Whisper Output)</option>
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -439,7 +448,7 @@ export function SubtitleOptions({
               )}
 
               {/* Format & Chinese Script normalization */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className={`grid gap-3 ${showCaptionHanziScript ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 <div className="space-y-1.5">
                   <span className="block text-xs font-medium text-slate-300">
                     Quick Download Format
@@ -462,21 +471,23 @@ export function SubtitleOptions({
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label htmlFor="cap-zh-script" className="block text-xs font-medium text-slate-300">
-                    Chinese Script (OpenCC)
-                  </label>
-                  <select
-                    id="cap-zh-script"
-                    value={chineseScript}
-                    onChange={(e) => onChineseScriptChange(e.target.value as ChineseScript)}
-                    className="bento-input w-full px-2.5 py-2 rounded-xl text-xs cursor-pointer"
-                  >
-                    <option value="simplified">Simplified (简体)</option>
-                    <option value="traditional">Traditional (繁體)</option>
-                    <option value="auto">Original (No Convert)</option>
-                  </select>
-                </div>
+                {showCaptionHanziScript && (
+                  <div className="space-y-1.5">
+                    <label htmlFor="cap-zh-script" className="block text-xs font-medium text-slate-300">
+                      Chinese Script (OpenCC)
+                    </label>
+                    <select
+                      id="cap-zh-script"
+                      value={chineseScript}
+                      onChange={(e) => onChineseScriptChange(e.target.value as ChineseScript)}
+                      className="bento-input w-full px-2.5 py-2 rounded-xl text-xs cursor-pointer"
+                    >
+                      <option value="simplified">Simplified (简体)</option>
+                      <option value="traditional">Traditional (繁體)</option>
+                      <option value="auto">Original (No Convert)</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               {/* Side-by-side CTAs: Open in Editor + Quick Download */}
