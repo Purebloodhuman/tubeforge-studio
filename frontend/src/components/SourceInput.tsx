@@ -3,6 +3,7 @@ import {
   ArrowSquareOut,
   ClipboardText,
   FileAudio,
+  FolderOpen,
   LinkSimple,
   MagnifyingGlass,
   SpinnerGap,
@@ -10,8 +11,8 @@ import {
   Warning,
   X,
 } from '@phosphor-icons/react';
-import type { SourceTab, YouTubeInfo } from '../types/studio';
-import { formatDuration, formatFileSize, formatViews } from '../utils/media';
+import type { LocalFileInfo, SourceTab, YouTubeInfo } from '../types/studio';
+import { formatDuration, formatFileSize, formatViews, isLikelyYouTubeUrl } from '../utils/media';
 
 interface SourceInputProps {
   sourceTab: SourceTab;
@@ -21,7 +22,12 @@ interface SourceInputProps {
   youtubeInfo: YouTubeInfo | null;
   inspecting: boolean;
   inspectError: string | null;
-  onInspect: (explicitUrl?: string) => void;
+  onInspect: (explicitUrl?: string, forceRefresh?: boolean) => void;
+  localFile: LocalFileInfo | null;
+  pickingLocal: boolean;
+  pickError: string | null;
+  onPickLocalFile: () => void;
+  onClearLocalFile: () => void;
   uploadedFile: File | null;
   onUploadedFileChange: (file: File | null) => void;
   uploadDisabled: boolean;
@@ -36,6 +42,11 @@ export function SourceInput({
   inspecting,
   inspectError,
   onInspect,
+  localFile,
+  pickingLocal,
+  pickError,
+  onPickLocalFile,
+  onClearLocalFile,
   uploadedFile,
   onUploadedFileChange,
   uploadDisabled,
@@ -52,6 +63,9 @@ export function SourceInput({
       const text = (await navigator.clipboard.readText()).trim();
       if (text) {
         onYoutubeUrlChange(text);
+        if (isLikelyYouTubeUrl(text)) {
+          onInspect(text, false);
+        }
       } else {
         urlInputRef.current?.focus();
         setPasteError('Clipboard is empty — paste a YouTube URL with Ctrl+V.');
@@ -146,10 +160,19 @@ export function SourceInput({
                     setPasteError(null);
                     onYoutubeUrlChange(e.target.value);
                   }}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData('text')?.trim();
+                    if (pasted && isLikelyYouTubeUrl(pasted)) {
+                      e.preventDefault();
+                      setPasteError(null);
+                      onYoutubeUrlChange(pasted);
+                      onInspect(pasted, false);
+                    }
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && youtubeUrl.trim() && !inspecting) {
                       e.preventDefault();
-                      onInspect();
+                      onInspect(undefined, false);
                     }
                   }}
                   placeholder="https://www.youtube.com/watch?v=... or youtu.be/..."
@@ -183,10 +206,10 @@ export function SourceInput({
 
               <button
                 type="button"
-                onClick={() => onInspect()}
+                onClick={() => onInspect(undefined, true)}
                 disabled={inspecting || !youtubeUrl.trim()}
                 className="px-3.5 py-2.5 rounded-xl bento-subcard hover:border-cyan-400/45 text-xs font-medium text-cyan-300 flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0 transition-colors"
-                title="Inspect resolutions, audio streams, and caption tracks"
+                title="Refresh resolutions, audio streams, and caption tracks"
               >
                 {inspecting ? (
                   <SpinnerGap size={15} className="animate-spin" aria-hidden="true" />
@@ -287,6 +310,63 @@ export function SourceInput({
         </div>
       ) : (
         <div className="space-y-3">
+          {/* Native Windows Zero-Copy File Picker */}
+          <button
+            type="button"
+            disabled={uploadDisabled || pickingLocal}
+            onClick={onPickLocalFile}
+            className="w-full py-3 px-4 rounded-xl bento-primary-btn text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed transition-all"
+          >
+            {pickingLocal ? (
+              <SpinnerGap size={16} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <FolderOpen size={16} weight="bold" aria-hidden="true" />
+            )}
+            <span>
+              {pickingLocal
+                ? 'Waiting for Windows file picker...'
+                : 'Browse Local File (Instant — Zero Upload)'}
+            </span>
+          </button>
+
+          {pickError && (
+            <div className="p-2.5 rounded-xl bg-red-500/12 border border-red-400/30 text-xs text-red-200 flex items-start gap-2">
+              <Warning size={15} weight="fill" className="text-red-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <span className="break-words">{pickError}</span>
+            </div>
+          )}
+
+          {localFile && (
+            <div
+              className="p-3 rounded-xl bento-subcard border-emerald-400/35 flex items-center justify-between gap-3"
+              title={localFile.path}
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FileAudio size={20} weight="duotone" className="text-emerald-400 shrink-0" aria-hidden="true" />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-xs font-medium text-slate-100 truncate">{localFile.name}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[10px] tech-mono text-emerald-300 shrink-0">
+                      ZERO-COPY
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-400 tech-mono truncate">
+                    {formatFileSize(localFile.size)} • {localFile.path}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={uploadDisabled}
+                onClick={onClearLocalFile}
+                aria-label="Remove linked local file"
+                className="p-1.5 rounded-lg hover:bg-slate-700/60 text-slate-400 hover:text-slate-100 cursor-pointer shrink-0"
+              >
+                <X size={15} weight="bold" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+
           <input
             ref={fileInputRef}
             type="file"
@@ -315,17 +395,17 @@ export function SourceInput({
                 fileInputRef.current?.click();
               }
             }}
-            className={`p-6 rounded-xl border-2 border-dashed text-center space-y-2 transition-all cursor-pointer ${
+            className={`p-4 rounded-xl border-2 border-dashed text-center space-y-1.5 transition-all cursor-pointer ${
               dragActive
                 ? 'border-cyan-400 bg-cyan-500/12'
                 : 'border-slate-600/60 bg-slate-950/55 hover:border-cyan-400/50'
             } ${uploadDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
           >
-            <UploadSimple size={28} weight="duotone" className="mx-auto text-cyan-400" aria-hidden="true" />
-            <div className="text-xs font-medium text-slate-200">
-              Drop a local video or audio file here, or click to browse
+            <UploadSimple size={22} weight="duotone" className="mx-auto text-cyan-400" aria-hidden="true" />
+            <div className="text-xs font-medium text-slate-300">
+              Or drag &amp; drop a file here (browser upload fallback)
             </div>
-            <div className="text-xs text-slate-400 tech-mono">
+            <div className="text-[11px] text-slate-400 tech-mono">
               MP4, MKV, MOV, WEBM, MP3, WAV, M4A, FLAC (up to 2 GB)
             </div>
           </div>

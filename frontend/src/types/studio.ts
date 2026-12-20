@@ -88,6 +88,19 @@ export interface SrtCue {
   text: string;
 }
 
+export interface LocalFileInfo {
+  path: string;
+  name: string;
+  size: number;
+}
+
+export interface LocalFilePickResponse {
+  cancelled: boolean;
+  path?: string | null;
+  name?: string | null;
+  size?: number | null;
+}
+
 export interface TranscribeResult {
   title: string;
   filename: string;
@@ -98,7 +111,7 @@ export interface TranscribeResult {
   compute_type?: string;
   model?: string;
   chinese_script?: ChineseScript;
-  source_mode?: 'audio' | 'captions' | 'upload';
+  source_mode?: 'audio' | 'captions' | 'upload' | 'local';
   is_auto_caption?: boolean;
   pinyin_warning?: string | null;
   elapsed_seconds: number;

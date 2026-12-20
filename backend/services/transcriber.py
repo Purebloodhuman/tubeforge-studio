@@ -22,6 +22,17 @@ def get_optimal_cpu_threads() -> int:
     return min(16, max(4, os.cpu_count() or 4))
 
 
+def is_model_cached_locally(model_name: str) -> bool:
+    """Check offline whether a faster-whisper model exists in the local HuggingFace cache."""
+    try:
+        from faster_whisper.utils import download_model
+
+        cached_dir = download_model(model_name, local_files_only=True)
+        return bool(cached_dir and Path(cached_dir).is_dir())
+    except Exception:
+        return False
+
+
 def _load_wav_float32(wav_path: Path) -> np.ndarray:
     """Read a 16 kHz mono 16-bit PCM WAV directly into a float32 numpy array."""
     with wave.open(str(wav_path), "rb") as wf:
@@ -48,10 +59,48 @@ class TranscriberEngine:
         self._loaded_model_name: Optional[str] = None
         self._device: str = "cpu"
         self._compute_type: str = "int8"
+        self._preload_started: bool = False
 
     @property
     def loaded_model_name(self) -> Optional[str]:
         return self._loaded_model_name
+
+    def preload_default_model_if_cached(self, model_name: str = "large-v3-turbo") -> bool:
+        """Warm up the default Whisper model on GPU in the background if already cached locally.
+
+        Never triggers a network download and skips under pytest / explicit opt-out.
+        """
+        if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("TUBEFORGE_DISABLE_PRELOAD") == "1":
+            return False
+        if self._preload_started or self._loaded_model_name is not None:
+            return False
+
+        try:
+            configure_cuda_dlls()
+            import ctranslate2
+
+            if ctranslate2.get_cuda_device_count() <= 0:
+                return False
+        except Exception:
+            return False
+
+        if not is_model_cached_locally(model_name):
+            return False
+
+        self._preload_started = True
+
+        def _bg_preload() -> None:
+            try:
+                self.ensure_model(model_name)
+            except Exception:
+                pass
+
+        threading.Thread(
+            target=_bg_preload,
+            name="tubeforge-model-preload",
+            daemon=True,
+        ).start()
+        return True
 
     def _unload_current(self) -> None:
         if self._batched_pipeline is not None:
@@ -152,6 +201,7 @@ class TranscriberEngine:
         duration: Optional[float] = None,
         stage_cb: Optional[Callable[[str, int, str], None]] = None,
         language_cb: Optional[Callable[[str, float], None]] = None,
+        cues_cb: Optional[Callable[[List[Dict[str, Any]]], None]] = None,
         cancel_event: Optional[threading.Event] = None,
     ) -> Dict[str, Any]:
         if cancel_event and cancel_event.is_set():
@@ -172,6 +222,7 @@ class TranscriberEngine:
         lang_arg: Optional[str] = None if language == "auto" else language
         initial_prompt: Optional[str] = None
         detected_hint: Optional[str] = lang_arg
+        quick_det_prob: Optional[float] = None
 
         if lang_arg is None:
             if stage_cb:
@@ -184,7 +235,12 @@ class TranscriberEngine:
                     language_cb(det_lang, det_prob)
                 if is_chinese_lang(det_lang) and det_prob >= 0.45:
                     lang_arg = "zh"
+                    quick_det_prob = det_prob
                     initial_prompt = get_chinese_initial_prompt(chinese_script)
+                elif det_prob >= 0.70:
+                    # Skip duplicate language detection inside Whisper for confident non-Chinese audio
+                    lang_arg = det_lang
+                    quick_det_prob = det_prob
         else:
             if is_chinese_lang(lang_arg):
                 initial_prompt = get_chinese_initial_prompt(chinese_script)
@@ -242,7 +298,8 @@ class TranscriberEngine:
             segments_iter, info = model.transcribe(audio_np, **transcribe_kwargs)
 
         detected_lang = getattr(info, "language", None) or lang_arg or "unknown"
-        lang_prob = float(getattr(info, "language_probability", 1.0) or 0.0)
+        info_lang_prob = float(getattr(info, "language_probability", 1.0) or 0.0)
+        lang_prob = quick_det_prob if quick_det_prob is not None else info_lang_prob
         total_duration = float(getattr(info, "duration", 0.0) or computed_duration or duration or 0.0)
 
         if language_cb:
@@ -264,6 +321,7 @@ class TranscriberEngine:
                 word_aware_cjk_split=True,
             )
 
+            emitted_seg_cues: List[Dict[str, Any]] = []
             for cue in seg_cues:
                 if cues and cue["start"] < cues[-1]["end"]:
                     cue["start"] = cues[-1]["end"]
@@ -273,6 +331,10 @@ class TranscriberEngine:
                     cue["end_tc"] = format_timestamp(cue["end"])
                 cue["index"] = len(cues) + 1
                 cues.append(cue)
+                emitted_seg_cues.append(dict(cue))
+
+            if cues_cb and emitted_seg_cues:
+                cues_cb(emitted_seg_cues)
 
             if stage_cb:
                 if total_duration > 0:

@@ -5,7 +5,9 @@ import {
   fetchHealth,
   getDownloadFileUrl,
   inspectYouTubeUrl,
+  pickLocalMediaFile,
   startDownloadJob,
+  startLocalPathTranscription,
   startUploadTranscription,
   startYouTubeTranscription,
   subscribeToDownload,
@@ -29,6 +31,7 @@ import type {
   AudioFormat,
   ChineseScript,
   HealthInfo,
+  LocalFileInfo,
   ModelSize,
   SourceTab,
   SrtCue,
@@ -59,6 +62,9 @@ export default function App() {
   const [youtubeInfo, setYoutubeInfo] = useState<YouTubeInfo | null>(null);
   const [inspecting, setInspecting] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
+  const [localFile, setLocalFile] = useState<LocalFileInfo | null>(null);
+  const [pickingLocal, setPickingLocal] = useState(false);
+  const [pickError, setPickError] = useState<string | null>(null);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
 
   // Video & Audio Download Settings
@@ -115,14 +121,15 @@ export default function App() {
   }, [refreshHealth]);
 
   const handleInspect = useCallback(
-    async (explicitUrl?: string) => {
+    async (explicitUrl?: string, forceRefresh = false) => {
       const target = (explicitUrl ?? youtubeUrl).trim();
       if (!target) return;
+      lastInspectedUrlRef.current = target;
       setInspecting(true);
       setInspectError(null);
       setPinyinWarning(null);
       try {
-        const info = await inspectYouTubeUrl(target);
+        const info = await inspectYouTubeUrl(target, forceRefresh);
         lastInspectedUrlRef.current = target;
         setYoutubeInfo(info);
 
@@ -146,6 +153,7 @@ export default function App() {
           setSelectedCaptionSource('manual');
         }
       } catch (err) {
+        lastInspectedUrlRef.current = '';
         setYoutubeInfo(null);
         setSelectedQuality(null);
         setInspectError(err instanceof Error ? err.message : String(err));
@@ -155,6 +163,34 @@ export default function App() {
     },
     [youtubeUrl]
   );
+
+  const handlePickLocalFile = async () => {
+    setPickError(null);
+    setPickingLocal(true);
+    try {
+      const res = await pickLocalMediaFile();
+      if (!res.cancelled && res.path && res.name) {
+        setLocalFile({
+          path: res.path,
+          name: res.name,
+          size: res.size ?? 0,
+        });
+        setUploadedFile(null);
+      }
+    } catch (err) {
+      setPickError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPickingLocal(false);
+    }
+  };
+
+  const handleUploadedFileChange = (file: File | null) => {
+    setUploadedFile(file);
+    if (file) {
+      setLocalFile(null);
+      setPickError(null);
+    }
+  };
 
   // Auto-inspect when user pastes a valid YouTube URL & clear stale Pinyin warning on URL change
   useEffect(() => {
@@ -343,6 +379,11 @@ export default function App() {
           languageProbability: probability,
         }));
       },
+      onCues: ({ cues: batchCues }) => {
+        if (batchCues && batchCues.length > 0) {
+          setCues((prev) => [...prev, ...batchCues]);
+        }
+      },
       onComplete: (result) => {
         setActiveTranscribeJobId(null);
         setResultMeta(result);
@@ -381,6 +422,8 @@ export default function App() {
 
   const runTranscription = async (mode: 'audio' | 'captions') => {
     setPinyinWarning(null);
+    setResultMeta(null);
+    setCues([]);
     setTranscribeProgress({
       status: 'running',
       stage: 'starting',
@@ -390,7 +433,9 @@ export default function App() {
           ? mode === 'captions'
             ? 'Fetching existing YouTube captions for editor...'
             : 'Starting GPU Whisper transcription...'
-          : 'Uploading local media file to backend...',
+          : localFile
+            ? 'Opening local media directly from disk (zero-copy)...'
+            : 'Uploading local media file to backend...',
     });
 
     try {
@@ -405,6 +450,15 @@ export default function App() {
           caption_lang: mode === 'captions' ? selectedCaptionLang || null : null,
           caption_source:
             mode === 'captions' && selectedCaptionLang ? selectedCaptionSource : null,
+        });
+        attachTranscribeStream(job_id);
+      } else if (localFile) {
+        const { job_id } = await startLocalPathTranscription({
+          path: localFile.path,
+          model,
+          language,
+          chinese_script: chineseScript,
+          vad_filter: vadFilter,
         });
         attachTranscribeStream(job_id);
       } else if (uploadedFile) {
@@ -441,7 +495,8 @@ export default function App() {
   const isTranscribing = transcribeProgress.status === 'running';
   const hasYouTubeUrl = youtubeUrl.trim().length > 5;
   const canDownloadMedia = sourceTab === 'youtube' && hasYouTubeUrl && !inspecting;
-  const canRunWhisper = sourceTab === 'youtube' ? hasYouTubeUrl : uploadedFile !== null;
+  const canRunWhisper =
+    sourceTab === 'youtube' ? hasYouTubeUrl : localFile !== null || uploadedFile !== null;
   const canOpenCaptionsInEditor = sourceTab === 'youtube' && hasYouTubeUrl;
   const canQuickDownloadCaptions =
     sourceTab === 'youtube' && hasYouTubeUrl && selectedCaptionLang.trim().length > 0;
@@ -464,8 +519,16 @@ export default function App() {
                 inspecting={inspecting}
                 inspectError={inspectError}
                 onInspect={handleInspect}
+                localFile={localFile}
+                pickingLocal={pickingLocal}
+                pickError={pickError}
+                onPickLocalFile={handlePickLocalFile}
+                onClearLocalFile={() => {
+                  setLocalFile(null);
+                  setPickError(null);
+                }}
                 uploadedFile={uploadedFile}
-                onUploadedFileChange={setUploadedFile}
+                onUploadedFileChange={handleUploadedFileChange}
                 uploadDisabled={isTranscribing}
               />
 
@@ -561,7 +624,12 @@ export default function App() {
 
           {/* Right Bento Column: Interactive SRT / VTT Editor */}
           <div className="lg:col-span-7">
-            <SrtEditor cues={cues} onCuesChange={setCues} resultMeta={resultMeta} />
+            <SrtEditor
+              cues={cues}
+              onCuesChange={setCues}
+              resultMeta={resultMeta}
+              isStreaming={isTranscribing}
+            />
           </div>
         </main>
 

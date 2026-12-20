@@ -28,6 +28,7 @@ class HealthResponse(BaseModel):
 
 class YouTubeInfoRequest(BaseModel):
     url: str = Field(..., min_length=5, max_length=2048)
+    force_refresh: bool = False
 
 
 class VideoQualityOption(BaseModel):
@@ -123,3 +124,18 @@ class TranscribeYouTubeRequest(BaseModel):
     vad_filter: bool = True
     caption_lang: Optional[str] = None
     caption_source: Optional[SubtitleSource] = None
+
+
+class LocalFilePickResponse(BaseModel):
+    cancelled: bool = False
+    path: Optional[str] = None
+    name: Optional[str] = None
+    size: Optional[int] = None
+
+
+class TranscribeLocalPathRequest(BaseModel):
+    path: str = Field(..., min_length=1, max_length=4096)
+    model: ModelSize = "large-v3-turbo"
+    language: str = "auto"
+    chinese_script: ChineseScript = "simplified"
+    vad_filter: bool = True

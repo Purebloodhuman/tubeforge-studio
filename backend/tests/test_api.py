@@ -97,3 +97,92 @@ def test_transcription_upload_rejects_unsupported_extension() -> None:
             files={"file": ("notes.txt", b"hello", "text/plain")},
         )
         assert resp.status_code == 400
+
+
+def test_local_file_picker_endpoint() -> None:
+    with patch("backend.main.pick_local_media_file", return_value=None):
+        with TestClient(app) as client:
+            resp = client.post("/api/local/pick")
+            assert resp.status_code == 200
+            assert resp.json()["cancelled"] is True
+
+    fake_pick = {"path": r"C:\Media\demo.mp4", "name": "demo.mp4", "size": 123456}
+    with patch("backend.main.pick_local_media_file", return_value=fake_pick):
+        with TestClient(app) as client:
+            resp = client.post("/api/local/pick")
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["cancelled"] is False
+            assert body["path"] == fake_pick["path"]
+            assert body["name"] == "demo.mp4"
+            assert body["size"] == 123456
+
+
+def test_local_path_transcription_validation_and_zero_copy_streaming(tmp_path: Path) -> None:
+    missing = tmp_path / "does_not_exist.mp4"
+    bad_ext = tmp_path / "notes.txt"
+    bad_ext.write_text("not media", encoding="utf-8")
+    media_file = tmp_path / "local_clip.mp4"
+    media_file.write_bytes(b"original-media-bytes")
+
+    with TestClient(app) as client:
+        r_missing = client.post("/api/transcribe/local-path", json={"path": str(missing)})
+        assert r_missing.status_code == 404
+
+        r_bad = client.post("/api/transcribe/local-path", json={"path": str(bad_ext)})
+        assert r_bad.status_code == 400
+
+    sample_cue = {
+        "index": 1,
+        "start": 0.0,
+        "end": 1.5,
+        "start_tc": "00:00:00,000",
+        "end_tc": "00:00:01,500",
+        "text": "Hello streamed world",
+    }
+
+    def fake_extract(src: Path, dst: Path, cancel_event=None):
+        assert src == media_file
+        dst.write_bytes(b"RIFF0000WAVE")
+
+    def fake_transcribe(**kwargs):
+        cues_cb = kwargs.get("cues_cb")
+        if cues_cb:
+            cues_cb([sample_cue])
+        return {
+            "detected_language": "en",
+            "language_probability": 0.99,
+            "duration": 1.5,
+            "device": "cuda",
+            "compute_type": "int8_float16",
+            "model": "large-v3-turbo",
+            "chinese_script": "simplified",
+            "cues": [sample_cue],
+            "srt": "1\n00:00:00,000 --> 00:00:01,500\nHello streamed world\n",
+        }
+
+    with (
+        patch("backend.services.transcription_jobs.extract_audio_wav", side_effect=fake_extract),
+        patch("backend.services.transcription_jobs.probe_duration", return_value=1.5),
+        patch("backend.services.transcription_jobs.transcriber_engine.transcribe", side_effect=fake_transcribe),
+    ):
+        with TestClient(app) as client:
+            start = client.post("/api/transcribe/local-path", json={"path": str(media_file)})
+            assert start.status_code == 200
+            job_id = start.json()["job_id"]
+
+            raw_lines: list[str] = []
+            with client.stream("GET", f"/api/transcribe/{job_id}/events") as sse:
+                assert sse.status_code == 200
+                for line in sse.iter_lines():
+                    raw_lines.append(line)
+
+            joined = "\n".join(raw_lines)
+            assert "event: cues" in joined
+            assert "Hello streamed world" in joined
+            assert "event: complete" in joined
+            assert '"source_mode": "local"' in joined
+
+    # Zero-copy guarantee: the user's original local media file must NEVER be deleted
+    assert media_file.exists()
+    assert media_file.read_bytes() == b"original-media-bytes"

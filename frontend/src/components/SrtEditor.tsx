@@ -22,10 +22,12 @@ interface SrtEditorProps {
   cues: SrtCue[];
   onCuesChange: (nextCues: SrtCue[]) => void;
   resultMeta: TranscribeResult | null;
+  isStreaming?: boolean;
 }
 
-export function SrtEditor({ cues, onCuesChange, resultMeta }: SrtEditorProps) {
+export function SrtEditor({ cues, onCuesChange, resultMeta, isStreaming = false }: SrtEditorProps) {
   const [viewMode, setViewMode] = useState<'cues' | 'raw'>('cues');
+  const effectiveViewMode: 'cues' | 'raw' = isStreaming ? 'cues' : viewMode;
   const [rawDraft, setRawDraft] = useState<string>('');
   const [rawDirty, setRawDirty] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -55,14 +57,14 @@ export function SrtEditor({ cues, onCuesChange, resultMeta }: SrtEditorProps) {
   };
 
   const activeCues = useMemo(() => {
-    if (viewMode === 'raw' && rawDirty) {
+    if (effectiveViewMode === 'raw' && rawDirty) {
       const parsed = parseRawSrtToCues(rawDraft);
       return parsed.length > 0 ? parsed : cues;
     }
     return cues;
-  }, [viewMode, rawDirty, rawDraft, cues]);
+  }, [effectiveViewMode, rawDirty, rawDraft, cues]);
 
-  const activeSrtText = viewMode === 'raw' ? rawDraft : generatedSrt;
+  const activeSrtText = effectiveViewMode === 'raw' ? rawDraft : generatedSrt;
 
   const updateCueField = (idx: number, field: 'start_tc' | 'end_tc' | 'text', value: string) => {
     const next = cues.map((cue, i) => (i === idx ? { ...cue, [field]: value } : cue));
@@ -175,6 +177,20 @@ export function SrtEditor({ cues, onCuesChange, resultMeta }: SrtEditorProps) {
 
   return (
     <section className="bento-glass rounded-2xl p-4 sm:p-5 flex flex-col space-y-3.5 min-h-[540px]">
+      {isStreaming && !resultMeta && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-3 border-b border-cyan-500/25">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-[11px] font-semibold text-cyan-300 tech-mono">
+              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+              STREAMING LIVE • {cues.length} {cues.length === 1 ? 'cue' : 'cues'}
+            </span>
+            <span className="text-slate-400 truncate">
+              Cues appear in real time — final timing polishes on completion
+            </span>
+          </div>
+        </div>
+      )}
+
       {resultMeta && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs pb-3 border-b border-slate-700/50">
           <div className="min-w-0">
@@ -218,10 +234,10 @@ export function SrtEditor({ cues, onCuesChange, resultMeta }: SrtEditorProps) {
             <button
               type="button"
               role="tab"
-              aria-selected={viewMode === 'cues'}
+              aria-selected={effectiveViewMode === 'cues'}
               onClick={switchToCues}
               className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                viewMode === 'cues'
+                effectiveViewMode === 'cues'
                   ? 'bg-slate-800/90 text-slate-100 border border-cyan-400/25'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -232,10 +248,11 @@ export function SrtEditor({ cues, onCuesChange, resultMeta }: SrtEditorProps) {
             <button
               type="button"
               role="tab"
-              aria-selected={viewMode === 'raw'}
+              aria-selected={effectiveViewMode === 'raw'}
+              disabled={isStreaming}
               onClick={switchToRaw}
-              className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                viewMode === 'raw'
+              className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                effectiveViewMode === 'raw'
                   ? 'bg-slate-800/90 text-slate-100 border border-cyan-400/25'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -328,7 +345,7 @@ export function SrtEditor({ cues, onCuesChange, resultMeta }: SrtEditorProps) {
       )}
 
       {/* Main Editor Body */}
-      {viewMode === 'cues' ? (
+      {effectiveViewMode === 'cues' ? (
         <div className="space-y-2.5 max-h-[640px] overflow-y-auto pr-1">
           {cues.map((cue, idx) => (
             <div

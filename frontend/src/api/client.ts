@@ -5,7 +5,9 @@ import type {
   DownloadMode,
   DownloadStatusEvent,
   HealthInfo,
+  LocalFilePickResponse,
   ModelSize,
+  SrtCue,
   SubtitleFormat,
   SubtitleSource,
   TranscribeResult,
@@ -34,13 +36,23 @@ export async function fetchHealth(): Promise<HealthInfo> {
   return handleJsonResponse<HealthInfo>(res);
 }
 
-export async function inspectYouTubeUrl(url: string): Promise<YouTubeInfo> {
+export async function inspectYouTubeUrl(
+  url: string,
+  forceRefresh = false
+): Promise<YouTubeInfo> {
   const res = await fetch('/api/youtube/info', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, force_refresh: forceRefresh }),
   });
   return handleJsonResponse<YouTubeInfo>(res);
+}
+
+export async function pickLocalMediaFile(): Promise<LocalFilePickResponse> {
+  const res = await fetch('/api/local/pick', {
+    method: 'POST',
+  });
+  return handleJsonResponse<LocalFilePickResponse>(res);
 }
 
 // ---------------------------------------------------------------------------
@@ -154,6 +166,21 @@ export async function startUploadTranscription(params: {
   return handleJsonResponse<{ job_id: string }>(res);
 }
 
+export async function startLocalPathTranscription(params: {
+  path: string;
+  model: ModelSize;
+  language: string;
+  chinese_script: ChineseScript;
+  vad_filter: boolean;
+}): Promise<{ job_id: string }> {
+  const res = await fetch('/api/transcribe/local-path', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  return handleJsonResponse<{ job_id: string }>(res);
+}
+
 export async function cancelTranscriptionJob(jobId: string): Promise<void> {
   await fetch(`/api/transcribe/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
 }
@@ -161,6 +188,7 @@ export async function cancelTranscriptionJob(jobId: string): Promise<void> {
 export interface TranscribeStreamCallbacks {
   onProgress: (payload: { stage: string; percent: number; message: string }) => void;
   onLanguage: (payload: { language: string; probability: number }) => void;
+  onCues?: (payload: { cues: SrtCue[] }) => void;
   onComplete: (result: TranscribeResult) => void;
   onCancelled: (payload: { message: string }) => void;
   onError: (payload: { message: string }) => void;
@@ -184,6 +212,14 @@ export function subscribeToTranscription(
   es.addEventListener('language', (evt: MessageEvent) => {
     try {
       callbacks.onLanguage(JSON.parse(evt.data));
+    } catch {
+      // ignore
+    }
+  });
+
+  es.addEventListener('cues', (evt: MessageEvent) => {
+    try {
+      callbacks.onCues?.(JSON.parse(evt.data));
     } catch {
       // ignore
     }

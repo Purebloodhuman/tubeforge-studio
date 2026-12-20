@@ -22,7 +22,7 @@ from .youtube import download_youtube_audio_for_whisper, fetch_youtube_captions_
 @dataclass
 class TranscriptionJobState:
     job_id: str
-    kind: str  # "youtube" | "upload"
+    kind: str  # "youtube" | "upload" | "local"
     status: str = "queued"  # queued | running | completed | cancelled | error
     cancel_event: threading.Event = field(default_factory=threading.Event)
     events: List[Dict[str, Any]] = field(default_factory=list)
@@ -49,13 +49,25 @@ class TranscriptionJobManager:
 
     def __init__(self, temp_root: Path = TEMP_TRANSCRIBE_DIR) -> None:
         self.temp_root = temp_root
-        self._executor = ThreadPoolExecutor(
-            max_workers=MAX_CONCURRENT_TRANSCRIPTIONS,
-            thread_name_prefix="tubeforge-gpu",
-        )
+        self._executor: Optional[ThreadPoolExecutor] = None
         self._jobs: Dict[str, TranscriptionJobState] = {}
         self._lock = threading.Lock()
         self._active_job_id: Optional[str] = None
+        self.startup()
+
+    def startup(self) -> None:
+        with self._lock:
+            if self._executor is None or getattr(self._executor, "_shutdown", False):
+                self._executor = ThreadPoolExecutor(
+                    max_workers=MAX_CONCURRENT_TRANSCRIPTIONS,
+                    thread_name_prefix="tubeforge-gpu",
+                )
+
+    def _get_executor(self) -> ThreadPoolExecutor:
+        if self._executor is None or getattr(self._executor, "_shutdown", False):
+            self.startup()
+        assert self._executor is not None
+        return self._executor
 
     @property
     def active_job_id(self) -> Optional[str]:
@@ -125,7 +137,7 @@ class TranscriptionJobManager:
             self._jobs[job_id] = job
 
         job.emit("progress", {"stage": "queued", "percent": 2, "message": "Queued transcription job..."})
-        self._executor.submit(
+        self._get_executor().submit(
             self._run_youtube_job,
             job,
             url,
@@ -154,11 +166,39 @@ class TranscriptionJobManager:
             self._jobs[job_id] = job
 
         job.emit("progress", {"stage": "queued", "percent": 5, "message": "Upload received, queued for GPU..."})
-        self._executor.submit(
+        self._get_executor().submit(
             self._run_upload_job,
             job,
             uploaded_path,
             original_filename,
+            model,
+            language,
+            chinese_script,
+            vad_filter,
+        )
+        return job_id
+
+    def submit_local_path_job(
+        self,
+        local_path: Path,
+        model: str,
+        language: str,
+        chinese_script: str,
+        vad_filter: bool,
+    ) -> str:
+        job_id = uuid.uuid4().hex[:12]
+        job = TranscriptionJobState(job_id=job_id, kind="local")
+        with self._lock:
+            self._jobs[job_id] = job
+
+        job.emit(
+            "progress",
+            {"stage": "queued", "percent": 5, "message": "Local file linked (zero-copy), queued for GPU..."},
+        )
+        self._get_executor().submit(
+            self._run_local_path_job,
+            job,
+            local_path,
             model,
             language,
             chinese_script,
@@ -235,6 +275,9 @@ class TranscriptionJobManager:
             def on_lang(lang: str, prob: float) -> None:
                 job.emit("language", {"language": lang, "probability": round(prob, 4)})
 
+            def on_cues(batch_cues: List[Dict[str, Any]]) -> None:
+                job.emit("cues", {"cues": batch_cues})
+
             result = transcriber_engine.transcribe(
                 wav_path=wav_path,
                 model_name=model,
@@ -244,6 +287,7 @@ class TranscriptionJobManager:
                 duration=duration,
                 stage_cb=on_stage,
                 language_cb=on_lang,
+                cues_cb=on_cues,
                 cancel_event=job.cancel_event,
             )
 
@@ -305,6 +349,9 @@ class TranscriptionJobManager:
             def on_lang(lang: str, prob: float) -> None:
                 job.emit("language", {"language": lang, "probability": round(prob, 4)})
 
+            def on_cues(batch_cues: List[Dict[str, Any]]) -> None:
+                job.emit("cues", {"cues": batch_cues})
+
             result = transcriber_engine.transcribe(
                 wav_path=wav_path,
                 model_name=model,
@@ -314,6 +361,7 @@ class TranscriptionJobManager:
                 duration=duration,
                 stage_cb=on_stage,
                 language_cb=on_lang,
+                cues_cb=on_cues,
                 cancel_event=job.cancel_event,
             )
 
@@ -342,11 +390,92 @@ class TranscriptionJobManager:
             self._active_job_id = None
             shutil.rmtree(job_dir, ignore_errors=True)
 
+    def _run_local_path_job(
+        self,
+        job: TranscriptionJobState,
+        local_path: Path,
+        model: str,
+        language: str,
+        chinese_script: str,
+        vad_filter: bool,
+    ) -> None:
+        job_dir = self.temp_root / job.job_id
+        started = time.time()
+        self._active_job_id = job.job_id
+        try:
+            if job.cancel_event.is_set():
+                raise InterruptedError("Cancelled by user")
+
+            job.status = "running"
+            job_dir.mkdir(parents=True, exist_ok=True)
+            job.emit(
+                "progress",
+                {
+                    "stage": "extracting",
+                    "percent": 18,
+                    "message": "Extracting 16 kHz mono audio directly from disk (zero-copy)...",
+                },
+            )
+
+            wav_path = job_dir / "audio_16k.wav"
+            extract_audio_wav(local_path, wav_path, cancel_event=job.cancel_event)
+            duration = probe_duration(wav_path)
+
+            def on_stage(stage: str, pct: int, msg: str) -> None:
+                job.emit("progress", {"stage": stage, "percent": pct, "message": msg})
+
+            def on_lang(lang: str, prob: float) -> None:
+                job.emit("language", {"language": lang, "probability": round(prob, 4)})
+
+            def on_cues(batch_cues: List[Dict[str, Any]]) -> None:
+                job.emit("cues", {"cues": batch_cues})
+
+            result = transcriber_engine.transcribe(
+                wav_path=wav_path,
+                model_name=model,
+                language=language,
+                chinese_script=chinese_script,
+                vad_filter=vad_filter,
+                duration=duration,
+                stage_cb=on_stage,
+                language_cb=on_lang,
+                cues_cb=on_cues,
+                cancel_event=job.cancel_event,
+            )
+
+            stem = local_path.stem or "local_media"
+            result["title"] = local_path.name
+            result["filename"] = f"{sanitize_filename(stem, fallback='subtitles')}.srt"
+            result["source_mode"] = "local"
+            result["elapsed_seconds"] = round(time.time() - started, 2)
+
+            job.result = result
+            job.status = "completed"
+            job.emit(
+                "progress",
+                {"stage": "completed", "percent": 100, "message": f"Completed in {result['elapsed_seconds']}s"},
+            )
+            job.emit("complete", result)
+
+        except InterruptedError as exc:
+            job.status = "cancelled"
+            job.emit("cancelled", {"message": str(exc) or "Job cancelled."})
+        except Exception as exc:
+            job.status = "error"
+            job.error = str(exc)
+            job.emit("error", {"message": str(exc)})
+        finally:
+            self._active_job_id = None
+            # IMPORTANT: Only delete the temporary WAV working folder — NEVER touch local_path!
+            shutil.rmtree(job_dir, ignore_errors=True)
+
     def shutdown(self) -> None:
         with self._lock:
             for job in self._jobs.values():
                 job.cancel_event.set()
-        self._executor.shutdown(wait=False, cancel_futures=True)
+            if self._executor is not None:
+                self._executor.shutdown(wait=False, cancel_futures=True)
+                self._executor = None
         self.cleanup_stale_temp()
 
 

@@ -28,11 +28,14 @@ from .schemas import (
     DownloadRequest,
     HealthResponse,
     JobCreateResponse,
+    LocalFilePickResponse,
+    TranscribeLocalPathRequest,
     TranscribeYouTubeRequest,
     YouTubeInfoRequest,
     YouTubeInfoResponse,
 )
 from .services.download_jobs import download_job_manager
+from .services.file_picker import FilePickerError, pick_local_media_file
 from .services.gpu_env import configure_cuda_dlls, get_system_capabilities
 from .services.transcriber import transcriber_engine
 from .services.transcription_jobs import transcription_job_manager
@@ -53,7 +56,9 @@ async def lifespan(_app: FastAPI):
     configure_cuda_dlls()
     download_job_manager.startup(asyncio.get_running_loop())
     download_job_manager.purge_all_temp_files()
+    transcription_job_manager.startup()
     transcription_job_manager.cleanup_stale_temp()
+    transcriber_engine.preload_default_model_if_cached("large-v3-turbo")
     sweeper = asyncio.create_task(_periodic_cleanup())
     try:
         yield
@@ -70,7 +75,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="TubeForge Studio",
     description="Unified local YouTube media downloader & GPU-accelerated Whisper SRT studio",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
@@ -109,7 +114,7 @@ async def list_models():
 @app.post("/api/youtube/info", response_model=YouTubeInfoResponse)
 async def youtube_info(req: YouTubeInfoRequest) -> YouTubeInfoResponse:
     try:
-        return await asyncio.to_thread(fetch_youtube_info, req.url.strip())
+        return await asyncio.to_thread(fetch_youtube_info, req.url.strip(), req.force_refresh)
     except InvalidURLError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except ExtractionError as exc:
@@ -286,6 +291,53 @@ async def create_upload_transcription_job(
         language=language,
         chinese_script=chinese_script,
         vad_filter=vad_filter,
+    )
+    return JobCreateResponse(job_id=job_id)
+
+
+@app.post("/api/local/pick", response_model=LocalFilePickResponse)
+async def pick_local_file() -> LocalFilePickResponse:
+    try:
+        picked = await asyncio.to_thread(pick_local_media_file)
+    except FilePickerError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    if picked is None:
+        return LocalFilePickResponse(cancelled=True)
+    return LocalFilePickResponse(
+        cancelled=False,
+        path=picked["path"],
+        name=picked["name"],
+        size=picked["size"],
+    )
+
+
+@app.post("/api/transcribe/local-path", response_model=JobCreateResponse)
+async def create_local_path_transcription_job(req: TranscribeLocalPathRequest) -> JobCreateResponse:
+    raw_path = req.path.strip()
+    if not raw_path:
+        raise HTTPException(status_code=400, detail="File path cannot be empty.")
+
+    local_path = Path(raw_path)
+    if not local_path.exists() or not local_path.is_file():
+        raise HTTPException(status_code=404, detail="Selected local file does not exist.")
+
+    ext = local_path.suffix.lower()
+    if ext not in ALLOWED_MEDIA_EXTENSIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Unsupported file type '{ext or 'unknown'}'. "
+                f"Supported formats: {', '.join(sorted(ALLOWED_MEDIA_EXTENSIONS))}"
+            ),
+        )
+
+    job_id = transcription_job_manager.submit_local_path_job(
+        local_path=local_path,
+        model=req.model,
+        language=req.language,
+        chinese_script=req.chinese_script,
+        vad_filter=req.vad_filter,
     )
     return JobCreateResponse(job_id=job_id)
 

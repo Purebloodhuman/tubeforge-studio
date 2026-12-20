@@ -1,8 +1,12 @@
 """Tests for unified YouTube metadata parsing, quality tiers, subtitle grouping, and filenames."""
 
+from unittest.mock import patch
+
 from backend.services.downloader import _build_audio_format_selector
+from backend.services.transcriber import is_model_cached_locally
 from backend.services.youtube import (
     base_ydl_opts,
+    fetch_youtube_info,
     get_cached_raw_info,
     invalidate_cached_raw_info,
     map_ytdlp_error,
@@ -86,3 +90,28 @@ def test_manifest_cache_isolation_and_download_optimizations() -> None:
 
     invalidate_cached_raw_info("abc12345678")
     assert get_cached_raw_info("abc12345678") is None
+
+
+def test_fetch_youtube_info_uses_cache_unless_force_refresh() -> None:
+    vid = "dQw4w9WgXcQ"
+    cached_raw = {
+        "id": vid,
+        "title": "Instant Cached Info",
+        "channel": "Demo",
+        "duration": 60,
+        "formats": [],
+        "subtitles": {},
+        "automatic_captions": {},
+    }
+    set_cached_raw_info(vid, cached_raw)
+    try:
+        with patch("backend.services.youtube.yt_dlp.YoutubeDL") as mock_ydl:
+            info = fetch_youtube_info(f"https://www.youtube.com/watch?v={vid}", force_refresh=False)
+            assert info.title == "Instant Cached Info"
+            mock_ydl.assert_not_called()
+    finally:
+        invalidate_cached_raw_info(vid)
+
+
+def test_is_model_cached_locally_safe_bool() -> None:
+    assert is_model_cached_locally("definitely-not-a-real-whisper-model-xyz") is False

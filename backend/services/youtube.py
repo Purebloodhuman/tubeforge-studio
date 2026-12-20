@@ -378,9 +378,14 @@ def parse_video_info(info: dict[str, Any], canonical_url: str) -> YouTubeInfoRes
     )
 
 
-def fetch_youtube_info(raw_url: str) -> YouTubeInfoResponse:
-    """Validate URL, fetch combined metadata in one yt-dlp call, and cache the raw manifest."""
+def fetch_youtube_info(raw_url: str, force_refresh: bool = False) -> YouTubeInfoResponse:
+    """Validate URL, return cached metadata in ~1ms if warm, else fetch and cache the raw manifest."""
     video_id, canonical_url = normalize_youtube_url(raw_url)
+    if not force_refresh:
+        cached = get_cached_raw_info(video_id)
+        if cached is not None:
+            return parse_video_info(cached, canonical_url)
+
     ydl_opts = {
         **base_ydl_opts(timeout=20),
         "skip_download": True,
