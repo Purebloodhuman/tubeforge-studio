@@ -30,6 +30,7 @@ import type {
   AudioBitrate,
   AudioFormat,
   ChineseScript,
+  ComputeDevice,
   HealthInfo,
   LocalFileInfo,
   ModelSize,
@@ -76,9 +77,12 @@ export default function App() {
   // Subtitle / Whisper Settings
   const [subtitleSubMode, setSubtitleSubMode] = useState<SubtitleSubMode>('whisper');
   const [model, setModel] = useState<ModelSize>('large-v3-turbo');
+  const [device, setDevice] = useState<ComputeDevice>('auto');
   const [language, setLanguage] = useState('auto');
   const [chineseScript, setChineseScript] = useState<ChineseScript>('simplified');
   const [vadFilter, setVadFilter] = useState(true);
+  const userChangedModelRef = useRef(false);
+  const appliedDefaultModelRef = useRef(false);
   const [selectedCaptionLang, setSelectedCaptionLang] = useState('');
   const [selectedCaptionSource, setSelectedCaptionSource] = useState<SubtitleSource>('manual');
   const [quickSubFormat, setQuickSubFormat] = useState<SubtitleFormat>('srt');
@@ -104,6 +108,13 @@ export default function App() {
     try {
       const data = await fetchHealth();
       setHealth(data);
+      // Smart default model: pick 'small' automatically on CPU-only PCs unless the user already chose a model
+      if (!appliedDefaultModelRef.current) {
+        appliedDefaultModelRef.current = true;
+        if (!data.cuda_available && !userChangedModelRef.current) {
+          setModel('small');
+        }
+      }
     } catch {
       // ignore initial startup hiccup
     }
@@ -444,6 +455,7 @@ export default function App() {
           url: youtubeUrl.trim(),
           mode,
           model,
+          device,
           language,
           chinese_script: chineseScript,
           vad_filter: vadFilter,
@@ -456,6 +468,7 @@ export default function App() {
         const { job_id } = await startLocalPathTranscription({
           path: localFile.path,
           model,
+          device,
           language,
           chinese_script: chineseScript,
           vad_filter: vadFilter,
@@ -465,6 +478,7 @@ export default function App() {
         const { job_id } = await startUploadTranscription({
           file: uploadedFile,
           model,
+          device,
           language,
           chinese_script: chineseScript,
           vad_filter: vadFilter,
@@ -571,7 +585,13 @@ export default function App() {
                     subMode={subtitleSubMode}
                     onSubModeChange={setSubtitleSubMode}
                     model={model}
-                    onModelChange={setModel}
+                    onModelChange={(nextModel) => {
+                      userChangedModelRef.current = true;
+                      setModel(nextModel);
+                    }}
+                    device={device}
+                    onDeviceChange={setDevice}
+                    cudaAvailable={Boolean(health?.cuda_available)}
                     language={language}
                     onLanguageChange={setLanguage}
                     chineseScript={chineseScript}

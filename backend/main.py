@@ -75,7 +75,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="TubeForge Studio",
     description="Unified local YouTube media downloader & GPU-accelerated Whisper SRT studio",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
 )
 
@@ -226,6 +226,7 @@ async def create_youtube_transcription_job(req: TranscribeYouTubeRequest) -> Job
         url=req.url.strip(),
         mode=req.mode,
         model=req.model,
+        device=req.device,
         language=req.language,
         chinese_script=req.chinese_script,
         vad_filter=req.vad_filter,
@@ -239,6 +240,7 @@ async def create_youtube_transcription_job(req: TranscribeYouTubeRequest) -> Job
 async def create_upload_transcription_job(
     file: UploadFile = File(...),
     model: str = Form("large-v3-turbo"),
+    device: str = Form("auto"),
     language: str = Form("auto"),
     chinese_script: str = Form("simplified"),
     vad_filter: bool = Form(True),
@@ -255,6 +257,8 @@ async def create_upload_transcription_job(
         )
     if model not in MODEL_PRESETS:
         raise HTTPException(status_code=400, detail=f"Invalid Whisper model '{model}'.")
+    if device not in ("auto", "cuda", "cpu"):
+        raise HTTPException(status_code=400, detail="device must be auto, cuda, or cpu.")
     if chinese_script not in ("simplified", "traditional", "auto"):
         raise HTTPException(status_code=400, detail="chinese_script must be simplified, traditional, or auto.")
 
@@ -288,6 +292,7 @@ async def create_upload_transcription_job(
         uploaded_path=dest_path,
         original_filename=original_name,
         model=model,
+        device=device,
         language=language,
         chinese_script=chinese_script,
         vad_filter=vad_filter,
@@ -335,6 +340,7 @@ async def create_local_path_transcription_job(req: TranscribeLocalPathRequest) -
     job_id = transcription_job_manager.submit_local_path_job(
         local_path=local_path,
         model=req.model,
+        device=req.device,
         language=req.language,
         chinese_script=req.chinese_script,
         vad_filter=req.vad_filter,

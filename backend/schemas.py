@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 ChineseScript = Literal["simplified", "traditional", "auto"]
 TranscribeMode = Literal["audio", "captions"]
 ModelSize = Literal["small", "medium", "large-v3-turbo", "large-v3"]
+ComputeDevice = Literal["auto", "cuda", "cpu"]
 DownloadMode = Literal["video", "audio", "subtitle"]
 SubtitleSource = Literal["manual", "auto"]
 
@@ -119,6 +120,7 @@ class TranscribeYouTubeRequest(BaseModel):
     url: str = Field(..., min_length=5, max_length=2048)
     mode: TranscribeMode = "audio"
     model: ModelSize = "large-v3-turbo"
+    device: ComputeDevice = "auto"
     language: str = "auto"
     chinese_script: ChineseScript = "simplified"
     vad_filter: bool = True
@@ -136,6 +138,7 @@ class LocalFilePickResponse(BaseModel):
 class TranscribeLocalPathRequest(BaseModel):
     path: str = Field(..., min_length=1, max_length=4096)
     model: ModelSize = "large-v3-turbo"
+    device: ComputeDevice = "auto"
     language: str = "auto"
     chinese_script: ChineseScript = "simplified"
     vad_filter: bool = True

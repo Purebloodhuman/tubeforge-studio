@@ -3,7 +3,7 @@
 ; Installs per-user into %LOCALAPPDATA%\TubeForge Studio (no Admin UAC needed, preserves venv on upgrade).
 
 #ifndef AppVersion
-  #define AppVersion "0.4"
+  #define AppVersion "0.5"
 #endif
 
 #ifndef StageDir
@@ -15,7 +15,7 @@
 #endif
 
 #ifndef OutputName
-  #define OutputName "TubeForge-Studio-Setup-v0.4-Windows"
+  #define OutputName "TubeForge-Studio-Setup-v0.5-Windows"
 #endif
 
 #define AppName "TubeForge Studio"

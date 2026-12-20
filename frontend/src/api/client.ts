@@ -2,6 +2,7 @@ import type {
   AudioBitrate,
   AudioFormat,
   ChineseScript,
+  ComputeDevice,
   DownloadMode,
   DownloadStatusEvent,
   HealthInfo,
@@ -131,6 +132,7 @@ export async function startYouTubeTranscription(params: {
   url: string;
   mode: 'audio' | 'captions';
   model: ModelSize;
+  device: ComputeDevice;
   language: string;
   chinese_script: ChineseScript;
   vad_filter: boolean;
@@ -148,6 +150,7 @@ export async function startYouTubeTranscription(params: {
 export async function startUploadTranscription(params: {
   file: File;
   model: ModelSize;
+  device: ComputeDevice;
   language: string;
   chinese_script: ChineseScript;
   vad_filter: boolean;
@@ -155,6 +158,7 @@ export async function startUploadTranscription(params: {
   const form = new FormData();
   form.append('file', params.file);
   form.append('model', params.model);
+  form.append('device', params.device);
   form.append('language', params.language);
   form.append('chinese_script', params.chinese_script);
   form.append('vad_filter', String(params.vad_filter));
@@ -169,6 +173,7 @@ export async function startUploadTranscription(params: {
 export async function startLocalPathTranscription(params: {
   path: string;
   model: ModelSize;
+  device: ComputeDevice;
   language: string;
   chinese_script: ChineseScript;
   vad_filter: boolean;

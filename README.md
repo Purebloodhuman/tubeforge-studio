@@ -9,7 +9,7 @@ Unified local Windows web application combining **YouTube video, audio, and subt
 - **Instant YouTube Inspection & Metadata Cache:** Paste any YouTube link (instant 0 ms inspect on Paste/Ctrl+V with 5-minute cached metadata lookup) to load video resolutions/sizes, FPS, channel/views/upload date, and all manual/auto caption tracks with Chinese Pinyin detection.
 - **Video Download:** Dynamic resolution picker (up to 4K / 60fps or Best Available) with **MP4** and **WebM** containers, estimated output sizes, 24-segment LED progress meter (cyan download → amber FFmpeg merge → emerald ready), transfer speed/ETA, mid-download Abort, and immediate temp cleanup.
 - **Audio Extraction:** **MP3** and **M4A (AAC)** extraction (zero-reencode native `.m4a` copy + fast LAME MP3 encoding) with selectable bitrates (`Best`, `320`, `192`, `128 kbps`) and estimated output size.
-- **GPU & CPU Whisper Subtitle Generation:** Local `faster-whisper` (`small`, `medium`, `large-v3-turbo`, `large-v3` tuned for 6 GB VRAM with `int8_float16`, language-safe batched GPU inference, single-pass language detection, and silent background warm-up when cached locally) from YouTube URLs or **zero-copy native local file picker** (plus drag-and-drop fallback up to 2 GB). Includes Silero VAD, OpenCC Simplified/Traditional Chinese conversion, and `jieba` word-aware cue splitting. Automatically uses **CUDA** on NVIDIA GPUs and multi-threaded **CPU (`int8`)** on non-NVIDIA laptops.
+- **GPU & CPU Whisper Subtitle Generation:** Local `faster-whisper` (`small`, `medium`, `large-v3-turbo`, `large-v3` tuned for 6 GB VRAM with `int8_float16`, language-safe batched GPU inference, single-pass language detection, and silent background warm-up when cached locally) from YouTube URLs or **zero-copy native local file picker** (plus drag-and-drop fallback up to 2 GB). Includes an in-app **Compute Device selector (`Auto` / `GPU CUDA` / `CPU int8`)**, smart default model (`large-v3-turbo` on GPU, `small` on CPU-only PCs), Silero VAD, OpenCC Simplified/Traditional Chinese conversion, and `jieba` word-aware cue splitting.
 - **Merged Existing YouTube Captions:** Searchable Manual & Auto track picker with Pinyin-only detection, OpenCC conversion, and side-by-side **Open in Editor** and **Quick Download (`.srt` / `.vtt`)**.
 - **Live-Streaming Interactive SRT/VTT Editor:** Cues stream live into the editor as Whisper finishes each segment, with cue-by-cue editing, Raw `.srt` view, Find & Replace, UTF-8 BOM toggle, Copy to Clipboard, and `.srt` + `.vtt` export.
 - **Independent Concurrency:** Download up to 3 media files simultaneously while a GPU Whisper transcription runs in its dedicated queue.
@@ -20,8 +20,8 @@ Unified local Windows web application combining **YouTube video, audio, and subt
 
 **Download Page:** https://purebloodhuman.github.io/tubeforge-studio/
 
-- **Option A — Windows Installer (Recommended):** Download **`TubeForge-Studio-Setup-v0.4-Windows.exe`** from [GitHub Releases](https://github.com/Purebloodhuman/tubeforge-studio/releases/latest) and run it (creates Desktop & Start Menu shortcuts, installs per-user with no Admin prompt, and auto-detects NVIDIA GPU vs CPU on first launch).
-- **Option B — Portable ZIP:** Download **`TubeForge-Studio-v0.4-Windows.zip`**, unzip it anywhere (e.g. `C:\Apps\TubeForge-Studio`), and double-click **`start.bat`**.
+- **Option A — Windows Installer (Recommended):** Download **`TubeForge-Studio-Setup-v0.5-Windows.exe`** from [GitHub Releases](https://github.com/Purebloodhuman/tubeforge-studio/releases/latest) and run it (creates Desktop & Start Menu shortcuts, installs per-user with no Admin prompt, and auto-detects NVIDIA GPU vs CPU on first launch).
+- **Option B — Portable ZIP:** Download **`TubeForge-Studio-v0.5-Windows.zip`**, unzip it anywhere (e.g. `C:\Apps\TubeForge-Studio`), and double-click **`start.bat`**.
    - On first run, `setup.ps1` automatically:
      - Checks Python 3.11+ and FFmpeg (installing via `winget` if missing, or using bundled `tools\ffmpeg\bin` if present).
      - Creates `backend\.venv` and installs core Python packages.
@@ -57,11 +57,11 @@ start.bat
 Run this on your machine to build `frontend/dist` and package a clean ZIP ready for GitHub Releases:
 
 ```powershell
-# Standard portable ZIP (~150 KB — setup.ps1 auto-detects/installs FFmpeg on user's PC)
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4
+# Standard portable ZIP + Inno Setup .exe installer
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.5
 
-# Self-contained ZIP with ffmpeg.exe + ffprobe.exe bundled inside tools\ffmpeg\bin
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4 -IncludeFfmpeg
+# Self-contained ZIP + .exe with ffmpeg.exe + ffprobe.exe bundled inside tools\ffmpeg\bin
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.5 -IncludeFfmpeg
 ```
 
 ---
@@ -79,3 +79,9 @@ update_ytdlp.bat
 ```bat
 backend\.venv\Scripts\python.exe -m pytest backend\tests -v
 ```
+
+---
+
+## License
+
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) for details.

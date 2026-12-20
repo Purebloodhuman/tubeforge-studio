@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   ClosedCaptioning,
+  Cpu,
   DownloadSimple,
   MagnifyingGlass,
   Microphone,
@@ -11,6 +12,7 @@ import {
 import type {
   CaptionTrackInfo,
   ChineseScript,
+  ComputeDevice,
   ModelSize,
   SourceTab,
   SubtitleFormat,
@@ -24,9 +26,12 @@ interface SubtitleOptionsProps {
   youtubeInfo: YouTubeInfo | null;
   subMode: SubtitleSubMode;
   onSubModeChange: (mode: SubtitleSubMode) => void;
-  // Whisper GPU settings
+  // Whisper settings
   model: ModelSize;
   onModelChange: (m: ModelSize) => void;
+  device: ComputeDevice;
+  onDeviceChange: (d: ComputeDevice) => void;
+  cudaAvailable: boolean;
   language: string;
   onLanguageChange: (l: string) => void;
   chineseScript: ChineseScript;
@@ -72,6 +77,9 @@ export function SubtitleOptions({
   onSubModeChange,
   model,
   onModelChange,
+  device,
+  onDeviceChange,
+  cudaAvailable,
   language,
   onLanguageChange,
   chineseScript,
@@ -109,6 +117,7 @@ export function SubtitleOptions({
   const filteredAuto = useMemo(() => filterTracks(autoTracks), [autoTracks, trackFilter]);
 
   const effectiveMode: SubtitleSubMode = sourceTab === 'upload' ? 'whisper' : subMode;
+  const effectiveIsGpu = device === 'cuda' || (device === 'auto' && cudaAvailable);
 
   return (
     <div className="space-y-4">
@@ -130,7 +139,7 @@ export function SubtitleOptions({
             }`}
           >
             <Microphone size={14} weight="bold" aria-hidden="true" />
-            GPU Whisper
+            AI Whisper
           </button>
 
           <button
@@ -200,7 +209,7 @@ export function SubtitleOptions({
               className="flex items-center gap-1.5 text-xs font-medium text-slate-300"
             >
               <Sparkle size={14} weight="bold" className="text-cyan-400" aria-hidden="true" />
-              Whisper Model (Local RTX GPU)
+              {effectiveIsGpu ? 'Whisper Model (Local GPU)' : 'Whisper Model (Local CPU — int8)'}
             </label>
             <select
               id="model-select"
@@ -209,11 +218,67 @@ export function SubtitleOptions({
               onChange={(e) => onModelChange(e.target.value as ModelSize)}
               className="bento-input w-full px-2.5 py-2 rounded-xl text-xs cursor-pointer"
             >
-              <option value="small">small — ~1.5 GB VRAM (Fastest draft)</option>
-              <option value="medium">medium — ~1.8 GB VRAM int8_float16 (Balanced)</option>
-              <option value="large-v3-turbo">large-v3-turbo — ~2.0 GB VRAM int8_float16 (Recommended)</option>
-              <option value="large-v3">large-v3 — ~4.5 GB VRAM int8_float16 (Max accuracy)</option>
+              <option value="small">
+                {effectiveIsGpu
+                  ? 'small — ~1.5 GB VRAM (Fastest draft)'
+                  : 'small — int8 CPU (Recommended for CPU)'}
+              </option>
+              <option value="medium">
+                {effectiveIsGpu
+                  ? 'medium — ~1.8 GB VRAM int8_float16 (Balanced)'
+                  : 'medium — int8 CPU (Balanced accuracy)'}
+              </option>
+              <option value="large-v3-turbo">
+                {effectiveIsGpu
+                  ? 'large-v3-turbo — ~1.0 GB VRAM int8_float16 (Recommended)'
+                  : 'large-v3-turbo — int8 CPU (High accuracy, slower)'}
+              </option>
+              <option value="large-v3">
+                {effectiveIsGpu
+                  ? 'large-v3 — ~4.5 GB VRAM int8_float16 (Max accuracy)'
+                  : 'large-v3 — int8 CPU (Max accuracy, slowest)'}
+              </option>
             </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-slate-300">
+              <Cpu size={14} weight="bold" className="text-cyan-400" aria-hidden="true" />
+              Compute Device
+            </span>
+            <div
+              className="grid grid-cols-3 gap-1.5"
+              role="radiogroup"
+              aria-label="Whisper compute device"
+            >
+              {(
+                [
+                  { id: 'auto', label: cudaAvailable ? 'Auto (GPU)' : 'Auto (CPU)', disabled: false },
+                  { id: 'cuda', label: 'GPU CUDA', disabled: !cudaAvailable },
+                  { id: 'cpu', label: 'CPU (int8)', disabled: false },
+                ] as const
+              ).map((opt) => {
+                const selected = device === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    disabled={isTranscribing || opt.disabled}
+                    title={opt.disabled ? 'No NVIDIA CUDA GPU detected on this PC' : undefined}
+                    onClick={() => onDeviceChange(opt.id)}
+                    className={`py-1.5 px-2 rounded-xl border text-[11px] tech-mono font-semibold cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                      selected
+                        ? 'bg-cyan-500/15 border-cyan-400/55 text-cyan-200'
+                        : 'bento-subcard text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <label className="flex items-center justify-between gap-2 text-xs cursor-pointer">
@@ -237,7 +302,9 @@ export function SubtitleOptions({
             className="bento-primary-btn w-full py-3 px-4 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
           >
             <Microphone size={17} weight="bold" aria-hidden="true" />
-            {isTranscribing ? 'GPU Transcription Running...' : 'Generate SRT from Audio on GPU'}
+            {isTranscribing
+              ? `${effectiveIsGpu ? 'GPU' : 'CPU'} Transcription Running...`
+              : `Generate SRT from Audio on ${effectiveIsGpu ? 'GPU' : 'CPU'}`}
           </button>
         </div>
       ) : (

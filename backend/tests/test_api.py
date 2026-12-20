@@ -146,6 +146,7 @@ def test_local_path_transcription_validation_and_zero_copy_streaming(tmp_path: P
         dst.write_bytes(b"RIFF0000WAVE")
 
     def fake_transcribe(**kwargs):
+        assert kwargs.get("device_preference") == "cpu"
         cues_cb = kwargs.get("cues_cb")
         if cues_cb:
             cues_cb([sample_cue])
@@ -167,7 +168,16 @@ def test_local_path_transcription_validation_and_zero_copy_streaming(tmp_path: P
         patch("backend.services.transcription_jobs.transcriber_engine.transcribe", side_effect=fake_transcribe),
     ):
         with TestClient(app) as client:
-            start = client.post("/api/transcribe/local-path", json={"path": str(media_file)})
+            r_bad_dev = client.post(
+                "/api/transcribe/local-path",
+                json={"path": str(media_file), "device": "tpu"},
+            )
+            assert r_bad_dev.status_code == 422
+
+            start = client.post(
+                "/api/transcribe/local-path",
+                json={"path": str(media_file), "device": "cpu"},
+            )
             assert start.status_code == 200
             job_id = start.json()["job_id"]
 

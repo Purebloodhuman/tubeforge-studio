@@ -3,6 +3,7 @@ export type ActionTab = 'video' | 'audio' | 'subtitles';
 export type SubtitleSubMode = 'whisper' | 'captions';
 export type ChineseScript = 'simplified' | 'traditional' | 'auto';
 export type ModelSize = 'small' | 'medium' | 'large-v3-turbo' | 'large-v3';
+export type ComputeDevice = 'auto' | 'cuda' | 'cpu';
 export type VideoFormat = 'mp4' | 'webm';
 export type AudioFormat = 'mp3' | 'm4a';
 export type AudioBitrate = 'best' | '320' | '192' | '128';

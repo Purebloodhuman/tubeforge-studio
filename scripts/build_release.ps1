@@ -2,7 +2,7 @@
     [switch]$IncludeFfmpeg,
     [switch]$SkipFrontendBuild,
     [switch]$SkipInstaller,
-    [string]$Version = "v0.4"
+    [string]$Version = "v0.5"
 )
 
 $ErrorActionPreference = "Stop"
@@ -49,7 +49,7 @@ if (Test-Path $stageRoot) { Remove-Item -Recurse -Force $stageRoot }
 New-Item -ItemType Directory -Force -Path $appStage | Out-Null
 
 # Top-level launchers & docs
-foreach ($file in @("start.bat", "setup.ps1", "update_ytdlp.bat", "README.md", ".gitignore")) {
+foreach ($file in @("start.bat", "setup.ps1", "update_ytdlp.bat", "README.md", "LICENSE", ".gitignore")) {
     $src = Join-Path $ProjectRoot $file
     if (Test-Path $src) {
         Copy-Item $src -Destination (Join-Path $appStage $file)

@@ -115,6 +115,7 @@ class TranscriberEngine:
     def ensure_model(
         self,
         model_name: str,
+        device_preference: str = "auto",
         progress_cb: Optional[Callable[[str], None]] = None,
     ):
         configure_cuda_dlls()
@@ -122,7 +123,16 @@ class TranscriberEngine:
         from faster_whisper import BatchedInferencePipeline, WhisperModel
 
         preset = MODEL_PRESETS.get(model_name, MODEL_PRESETS["large-v3-turbo"])
-        use_cuda = ctranslate2.get_cuda_device_count() > 0
+        pref = (device_preference or "auto").lower()
+        cuda_available = ctranslate2.get_cuda_device_count() > 0
+        if pref == "cpu":
+            use_cuda = False
+        elif pref == "cuda":
+            use_cuda = cuda_available
+            if not use_cuda and progress_cb:
+                progress_cb("GPU CUDA requested but no CUDA device detected; falling back to CPU (int8)...")
+        else:
+            use_cuda = cuda_available
         target_device = "cuda" if use_cuda else "cpu"
         target_compute = preset["cuda_compute"] if use_cuda else preset["cpu_compute"]
 
@@ -195,6 +205,7 @@ class TranscriberEngine:
         self,
         wav_path: Path,
         model_name: str = "large-v3-turbo",
+        device_preference: str = "auto",
         language: str = "auto",
         chinese_script: str = "simplified",
         vad_filter: bool = True,
@@ -211,7 +222,11 @@ class TranscriberEngine:
             if stage_cb:
                 stage_cb("loading_model", 35, msg)
 
-        model, batched_pipe, device, compute_type = self.ensure_model(model_name, progress_cb=model_status)
+        model, batched_pipe, device, compute_type = self.ensure_model(
+            model_name,
+            device_preference=device_preference,
+            progress_cb=model_status,
+        )
 
         if cancel_event and cancel_event.is_set():
             raise InterruptedError("Cancelled by user")

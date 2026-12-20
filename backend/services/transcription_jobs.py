@@ -130,6 +130,7 @@ class TranscriptionJobManager:
         vad_filter: bool,
         caption_lang: Optional[str],
         caption_source: Optional[str] = None,
+        device: str = "auto",
     ) -> str:
         job_id = uuid.uuid4().hex[:12]
         job = TranscriptionJobState(job_id=job_id, kind="youtube")
@@ -143,6 +144,7 @@ class TranscriptionJobManager:
             url,
             mode,
             model,
+            device,
             language,
             chinese_script,
             vad_filter,
@@ -160,18 +162,20 @@ class TranscriptionJobManager:
         language: str,
         chinese_script: str,
         vad_filter: bool,
+        device: str = "auto",
     ) -> str:
         job = TranscriptionJobState(job_id=job_id, kind="upload")
         with self._lock:
             self._jobs[job_id] = job
 
-        job.emit("progress", {"stage": "queued", "percent": 5, "message": "Upload received, queued for GPU..."})
+        job.emit("progress", {"stage": "queued", "percent": 5, "message": "Upload received, queued for transcription..."})
         self._get_executor().submit(
             self._run_upload_job,
             job,
             uploaded_path,
             original_filename,
             model,
+            device,
             language,
             chinese_script,
             vad_filter,
@@ -185,6 +189,7 @@ class TranscriptionJobManager:
         language: str,
         chinese_script: str,
         vad_filter: bool,
+        device: str = "auto",
     ) -> str:
         job_id = uuid.uuid4().hex[:12]
         job = TranscriptionJobState(job_id=job_id, kind="local")
@@ -193,13 +198,14 @@ class TranscriptionJobManager:
 
         job.emit(
             "progress",
-            {"stage": "queued", "percent": 5, "message": "Local file linked (zero-copy), queued for GPU..."},
+            {"stage": "queued", "percent": 5, "message": "Local file linked (zero-copy), queued for transcription..."},
         )
         self._get_executor().submit(
             self._run_local_path_job,
             job,
             local_path,
             model,
+            device,
             language,
             chinese_script,
             vad_filter,
@@ -212,6 +218,7 @@ class TranscriptionJobManager:
         url: str,
         mode: str,
         model: str,
+        device: str,
         language: str,
         chinese_script: str,
         vad_filter: bool,
@@ -281,6 +288,7 @@ class TranscriptionJobManager:
             result = transcriber_engine.transcribe(
                 wav_path=wav_path,
                 model_name=model,
+                device_preference=device,
                 language=language,
                 chinese_script=chinese_script,
                 vad_filter=vad_filter,
@@ -322,6 +330,7 @@ class TranscriptionJobManager:
         uploaded_path: Path,
         original_filename: str,
         model: str,
+        device: str,
         language: str,
         chinese_script: str,
         vad_filter: bool,
@@ -355,6 +364,7 @@ class TranscriptionJobManager:
             result = transcriber_engine.transcribe(
                 wav_path=wav_path,
                 model_name=model,
+                device_preference=device,
                 language=language,
                 chinese_script=chinese_script,
                 vad_filter=vad_filter,
@@ -395,6 +405,7 @@ class TranscriptionJobManager:
         job: TranscriptionJobState,
         local_path: Path,
         model: str,
+        device: str,
         language: str,
         chinese_script: str,
         vad_filter: bool,
@@ -433,6 +444,7 @@ class TranscriptionJobManager:
             result = transcriber_engine.transcribe(
                 wav_path=wav_path,
                 model_name=model,
+                device_preference=device,
                 language=language,
                 chinese_script=chinese_script,
                 vad_filter=vad_filter,
