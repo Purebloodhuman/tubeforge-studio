@@ -1,6 +1,7 @@
 ﻿param(
     [switch]$IncludeFfmpeg,
     [switch]$SkipFrontendBuild,
+    [switch]$SkipInstaller,
     [string]$Version = "v0.4"
 )
 
@@ -55,6 +56,12 @@ foreach ($file in @("start.bat", "setup.ps1", "update_ytdlp.bat", "README.md", "
     }
 }
 
+# Copy brand assets (icon for shortcuts & installer)
+$assetsSrc = Join-Path $ProjectRoot "assets"
+if (Test-Path $assetsSrc) {
+    Copy-Item $assetsSrc -Destination (Join-Path $appStage "assets") -Recurse -Force
+}
+
 # Copy backend source without .venv, temp, caches, or tests
 $backendDst = Join-Path $appStage "backend"
 New-Item -ItemType Directory -Force -Path $backendDst | Out-Null
@@ -96,17 +103,53 @@ if ($IncludeFfmpeg) {
     Write-Host "      FFmpeg not bundled (setup.ps1 will auto-detect or install via winget; pass -IncludeFfmpeg to embed)." -ForegroundColor Gray
 }
 
-# 4. Create ZIP archive
-Write-Host "[4/4] Creating release ZIP archive..." -ForegroundColor Yellow
+# 4. Create ZIP archive & optional Windows Installer (.exe)
+Write-Host "[4/5] Creating portable ZIP archive..." -ForegroundColor Yellow
 $suffix = if ($IncludeFfmpeg) { "-with-ffmpeg" } else { "" }
 $zipPath = Join-Path $outDir "TubeForge-Studio-$Version-Windows$suffix.zip"
 if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
 
 Compress-Archive -Path $appStage -DestinationPath $zipPath -CompressionLevel Optimal
+$sizeMb = [Math]::Round((Get-Item $zipPath).Length / 1MB, 2)
+
+# 5. Build Inno Setup Windows Installer (.exe) if ISCC.exe is available
+$exePath = $null
+if (-not $SkipInstaller) {
+    Write-Host "[5/5] Building Windows Installer (.exe) with Inno Setup..." -ForegroundColor Yellow
+    $isccCandidates = @(
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
+        "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+        "C:\Program Files\Inno Setup 6\ISCC.exe"
+    )
+    $isccExe = $isccCandidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $isccExe) {
+        $cmdIscc = Get-Command iscc -ErrorAction SilentlyContinue
+        if ($cmdIscc) { $isccExe = $cmdIscc.Source }
+    }
+
+    $issScript = Join-Path $ProjectRoot "installer\TubeForgeStudio.iss"
+    if ($isccExe -and (Test-Path $issScript)) {
+        $verNumeric = $Version.TrimStart("v", "V")
+        $exeBase = "TubeForge-Studio-Setup-$Version-Windows$suffix"
+        & $isccExe "/DAppVersion=$verNumeric" "/DStageDir=$appStage" "/DOutputDir=$outDir" "/DOutputName=$exeBase" $issScript
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "[ERROR] Inno Setup compilation failed." -ForegroundColor Red
+            Remove-Item -Recurse -Force $stageRoot
+            exit 1
+        }
+        $exePath = Join-Path $outDir "$exeBase.exe"
+    } else {
+        Write-Host "      Inno Setup 6 not found; skipping .exe installer (install via: winget install JRSoftware.InnoSetup)." -ForegroundColor Gray
+    }
+}
+
 Remove-Item -Recurse -Force $stageRoot
 
-$sizeMb = [Math]::Round((Get-Item $zipPath).Length / 1MB, 2)
 Write-Host ""
-Write-Host "Release ready: $zipPath ($sizeMb MB)" -ForegroundColor Green
-Write-Host "Upload this ZIP to GitHub Releases so anyone can unzip and double-click start.bat!" -ForegroundColor Cyan
+Write-Host "Portable ZIP ready: $zipPath ($sizeMb MB)" -ForegroundColor Green
+if ($exePath -and (Test-Path $exePath)) {
+    $exeMb = [Math]::Round((Get-Item $exePath).Length / 1MB, 2)
+    Write-Host "Windows Installer ready: $exePath ($exeMb MB)" -ForegroundColor Green
+}
+Write-Host "Upload both artifacts to GitHub Releases!" -ForegroundColor Cyan
 Write-Host ""

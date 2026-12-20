@@ -1,0 +1,1221 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TubeForge Studio — Free Local YouTube 4K Downloader &amp; GPU Whisper Subtitle Studio</title>
+  <meta name="description" content="Download 4K YouTube videos, MP3/M4A audio, and generate accurate SRT/VTT subtitles locally with GPU-accelerated faster-whisper and Chinese OpenCC support. 100% free Windows desktop app." />
+  <meta property="og:title" content="TubeForge Studio — Local YouTube Downloader & GPU Whisper Subtitle Studio" />
+  <meta property="og:description" content="Free, open-source Windows app for 4K YouTube downloads, zero-copy local media transcription, live-streaming SRT/VTT editing, and OpenCC Chinese normalization." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #080d18;
+      --bg-elevated: #0f172a;
+      --card: rgba(18, 27, 46, 0.78);
+      --card-solid: #121b2e;
+      --subcard: rgba(11, 17, 31, 0.85);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.32);
+      --fg: #f8fafc;
+      --fg-muted: #94a3b8;
+      --fg-subtle: #cbd5e1;
+      --cyan: #22d3ee;
+      --cyan-soft: rgba(34, 211, 238, 0.12);
+      --emerald: #22c55e;
+      --emerald-soft: rgba(34, 197, 94, 0.14);
+      --amber: #f59e0b;
+      --radius: 16px;
+      --radius-sm: 12px;
+      --shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.7);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--bg);
+      color: var(--fg);
+      font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(900px 520px at 15% -10%, rgba(34, 211, 238, 0.14), transparent 60%),
+        radial-gradient(760px 480px at 88% 5%, rgba(16, 185, 129, 0.12), transparent 58%),
+        var(--bg);
+      color: var(--fg);
+      line-height: 1.6;
+    }
+
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace; }
+
+    a { color: inherit; text-decoration: none; }
+
+    :focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: 3px;
+      border-radius: 8px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Sticky Navbar */
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(8, 13, 24, 0.8);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      height: 64px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand img {
+      width: 30px;
+      height: 30px;
+      display: block;
+    }
+
+    .ver-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--cyan);
+      background: var(--cyan-soft);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+    }
+
+    .nav-links {
+      display: none;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      color: var(--fg-muted);
+    }
+
+    .nav-links a { transition: color 180ms ease; }
+    .nav-links a:hover { color: var(--fg); }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--fg-subtle);
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      transition: border-color 180ms ease, color 180ms ease, background-color 180ms ease;
+    }
+
+    .btn-ghost:hover {
+      color: var(--fg);
+      border-color: var(--border-strong);
+      background: rgba(30, 41, 59, 0.95);
+    }
+
+    .btn-nav-dl {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #052e16;
+      background: var(--emerald);
+      cursor: pointer;
+      transition: filter 180ms ease;
+    }
+
+    .btn-nav-dl:hover { filter: brightness(1.08); }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 48px;
+      text-align: center;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--cyan);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(34, 211, 238, 0.28);
+      margin-bottom: 22px;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.22);
+    }
+
+    h1 {
+      margin: 0 auto 18px;
+      max-width: 820px;
+      font-size: clamp(32px, 5.4vw, 56px);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      text-wrap: balance;
+    }
+
+    .gradient-text {
+      background: linear-gradient(110deg, #38bdf8 0%, #22d3ee 45%, #34d399 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .hero-sub {
+      margin: 0 auto 32px;
+      max-width: 650px;
+      font-size: clamp(15px, 2vw, 18px);
+      color: var(--fg-muted);
+      text-wrap: pretty;
+    }
+
+    /* Dual Download CTA */
+    .cta-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+      max-width: 680px;
+      margin: 0 auto 22px;
+    }
+
+    .cta-primary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 20px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #22c55e 0%, #10b981 100%);
+      color: #032211;
+      text-align: left;
+      cursor: pointer;
+      box-shadow: 0 12px 32px -10px rgba(34, 197, 94, 0.48);
+      transition: filter 180ms ease, box-shadow 180ms ease;
+    }
+
+    .cta-primary:hover {
+      filter: brightness(1.06);
+      box-shadow: 0 16px 38px -10px rgba(34, 197, 94, 0.6);
+    }
+
+    .cta-secondary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 20px;
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border-strong);
+      color: var(--fg);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 180ms ease, background-color 180ms ease;
+    }
+
+    .cta-secondary:hover {
+      border-color: var(--cyan);
+      background: rgba(24, 37, 63, 0.92);
+    }
+
+    .cta-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .cta-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .cta-primary .cta-icon { background: rgba(3, 34, 17, 0.14); color: #032211; }
+    .cta-secondary .cta-icon { background: var(--cyan-soft); color: var(--cyan); }
+
+    .cta-title {
+      font-weight: 700;
+      font-size: 15px;
+      line-height: 1.25;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .cta-meta {
+      font-size: 12px;
+      margin-top: 2px;
+      opacity: 0.85;
+    }
+
+    .cta-secondary .cta-meta { color: var(--fg-muted); opacity: 1; }
+
+    .rec-tag {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(3, 34, 17, 0.16);
+    }
+
+    .trust-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 20px;
+      font-size: 12.5px;
+      color: var(--fg-muted);
+    }
+
+    .trust-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .trust-item svg { color: var(--cyan); flex-shrink: 0; }
+
+    /* Interactive App Preview Frame */
+    .preview-wrap {
+      margin: 44px auto 0;
+      max-width: 980px;
+      border-radius: 20px;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.62), rgba(15, 23, 42, 0.92));
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      text-align: left;
+    }
+
+    .preview-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: rgba(8, 13, 24, 0.9);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .window-dots {
+      display: flex;
+      gap: 6px;
+    }
+
+    .window-dots span {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #334155;
+    }
+
+    .window-dots span:nth-child(1) { background: #ef4444; opacity: 0.85; }
+    .window-dots span:nth-child(2) { background: #f59e0b; opacity: 0.85; }
+    .window-dots span:nth-child(3) { background: #22c55e; opacity: 0.85; }
+
+    .preview-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .badge-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      color: var(--fg-subtle);
+      white-space: nowrap;
+    }
+
+    .badge-chip.live {
+      color: var(--cyan);
+      border-color: rgba(34, 211, 238, 0.35);
+      background: rgba(34, 211, 238, 0.1);
+    }
+
+    .badge-chip.gpu {
+      color: #4ade80;
+      border-color: rgba(34, 197, 94, 0.32);
+      background: rgba(34, 197, 94, 0.1);
+    }
+
+    .preview-body {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      padding: 18px;
+    }
+
+    .mock-panel {
+      background: var(--subcard);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .mock-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      padding: 4px;
+      border-radius: 10px;
+      background: rgba(8, 13, 24, 0.9);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      text-align: center;
+    }
+
+    .mock-tab {
+      padding: 6px 8px;
+      border-radius: 7px;
+      color: var(--fg-muted);
+    }
+
+    .mock-tab.active {
+      background: rgba(30, 41, 59, 0.95);
+      color: var(--cyan);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+      font-weight: 600;
+    }
+
+    .mock-url {
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: #070b14;
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--fg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .mock-url span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .led-meter {
+      display: grid;
+      grid-template-columns: repeat(24, 1fr);
+      gap: 3px;
+    }
+
+    .led-seg {
+      height: 10px;
+      border-radius: 2px;
+      background: rgba(51, 65, 85, 0.45);
+    }
+
+    .led-seg.on { background: var(--cyan); box-shadow: 0 0 8px rgba(34, 211, 238, 0.45); }
+    .led-seg.done { background: var(--emerald); }
+
+    .mock-cue {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--border);
+    }
+
+    .mock-cue-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--fg-muted);
+      margin-bottom: 5px;
+    }
+
+    .cue-num {
+      color: var(--cyan);
+      font-weight: 600;
+    }
+
+    .mock-cue-text {
+      font-size: 13px;
+      color: var(--fg);
+    }
+
+    /* Sections */
+    section.block {
+      padding: 64px 0;
+    }
+
+    .section-head {
+      max-width: 680px;
+      margin: 0 auto 36px;
+      text-align: center;
+    }
+
+    .section-kicker {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      margin: 0 0 10px;
+      font-size: clamp(24px, 3.6vw, 36px);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+
+    .section-desc {
+      margin: 0;
+      font-size: 15px;
+      color: var(--fg-muted);
+    }
+
+    /* Feature Bento Grid */
+    .bento-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .card {
+      padding: 22px;
+      border-radius: var(--radius);
+      background: var(--card);
+      border: 1px solid var(--border);
+      transition: border-color 200ms ease;
+    }
+
+    .card:hover { border-color: var(--border-strong); }
+
+    .card-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      display: grid;
+      place-items: center;
+      background: var(--cyan-soft);
+      border: 1px solid rgba(34, 211, 238, 0.25);
+      color: var(--cyan);
+      margin-bottom: 14px;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 600;
+    }
+
+    .card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--fg-muted);
+      line-height: 1.55;
+    }
+
+    /* Speed Benchmarks */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+
+    .stat-card {
+      padding: 20px;
+      border-radius: var(--radius);
+      background: var(--card);
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: clamp(24px, 3.8vw, 34px);
+      font-weight: 700;
+      color: var(--cyan);
+      line-height: 1.15;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--fg);
+      margin-top: 6px;
+    }
+
+    .stat-note {
+      font-size: 12px;
+      color: var(--fg-muted);
+      margin-top: 3px;
+    }
+
+    /* Install Steps */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .step-card {
+      padding: 22px;
+      border-radius: var(--radius);
+      background: var(--card);
+      border: 1px solid var(--border);
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--emerald-soft);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      color: #4ade80;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+
+    .step-card h3 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .step-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--fg-muted);
+    }
+
+    .callout {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 16px 18px;
+      border-radius: 14px;
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.32);
+      color: #fde68a;
+      font-size: 13.5px;
+    }
+
+    .callout svg {
+      color: var(--amber);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .callout a {
+      color: var(--cyan);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    /* FAQ */
+    .faq-list {
+      max-width: 780px;
+      margin: 0 auto;
+      display: grid;
+      gap: 10px;
+    }
+
+    details.faq-item {
+      border-radius: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 0 18px;
+      transition: border-color 180ms ease;
+    }
+
+    details.faq-item[open] {
+      border-color: var(--border-strong);
+    }
+
+    details.faq-item summary {
+      list-style: none;
+      padding: 16px 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--fg);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    details.faq-item summary::-webkit-details-marker { display: none; }
+
+    details.faq-item summary svg {
+      color: var(--cyan);
+      flex-shrink: 0;
+      transition: transform 200ms ease;
+    }
+
+    details.faq-item[open] summary svg {
+      transform: rotate(180deg);
+    }
+
+    .faq-body {
+      padding: 0 0 16px;
+      font-size: 14px;
+      color: var(--fg-muted);
+      line-height: 1.6;
+    }
+
+    .faq-body code {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 12.5px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(8, 13, 24, 0.8);
+      border: 1px solid var(--border);
+      color: var(--cyan);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 44px;
+      color: var(--fg-muted);
+      font-size: 13px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+
+    .footer-links a:hover { color: var(--fg); }
+
+    @media (min-width: 700px) {
+      .nav-links { display: flex; }
+      .cta-grid { grid-template-columns: 1.15fr 1fr; }
+      .preview-body { grid-template-columns: 1fr 1.25fr; }
+      .bento-grid { grid-template-columns: repeat(2, 1fr); }
+      .steps-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    @media (min-width: 980px) {
+      .bento-grid { grid-template-columns: repeat(3, 1fr); }
+      .stats-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#top" aria-label="TubeForge Studio Home">
+        <img src="./favicon.svg" alt="" aria-hidden="true" />
+        <span>TubeForge Studio</span>
+        <span class="ver-pill mono" id="nav-version">v0.4</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#performance">Speed</a>
+        <a href="#install">Install Guide</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn-ghost" href="https://github.com/Purebloodhuman/tubeforge-studio" target="_blank" rel="noopener noreferrer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.46-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.9 1.57 2.35 1.12 2.92.86.09-.67.35-1.12.64-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.38 9.38 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.26 10.26 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <a class="btn-nav-dl" href="#download">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+          <span>Download</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero" id="download">
+      <div class="container">
+        <div class="hero-eyebrow mono">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span id="hero-release-label">Release v0.4 • Windows 10 / 11 (64-bit) • GPU + CPU Auto-Detect</span>
+        </div>
+
+        <h1>
+          YouTube 4K Downloads &amp; <span class="gradient-text">Local GPU Whisper</span> Subtitles
+        </h1>
+
+        <p class="hero-sub">
+          One fast, private desktop app on your own PC. Download 4K MP4/WebM video &amp; MP3/M4A audio, or transcribe YouTube and local media into editable SRT/VTT captions with zero cloud limits.
+        </p>
+
+        <div class="cta-grid">
+          <a
+            id="dl-exe-btn"
+            class="cta-primary"
+            href="https://github.com/Purebloodhuman/tubeforge-studio/releases/download/v0.4/TubeForge-Studio-Setup-v0.4-Windows.exe"
+          >
+            <span class="cta-left">
+              <span class="cta-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/></svg>
+              </span>
+              <span>
+                <span class="cta-title">
+                  Windows Installer (.exe)
+                  <span class="rec-tag">Recommended</span>
+                </span>
+                <span class="cta-meta mono" id="dl-exe-meta">Single smart setup (GPU &amp; CPU) • Desktop shortcut</span>
+              </span>
+            </span>
+          </a>
+
+          <a
+            id="dl-zip-btn"
+            class="cta-secondary"
+            href="https://github.com/Purebloodhuman/tubeforge-studio/releases/download/v0.4/TubeForge-Studio-v0.4-Windows.zip"
+          >
+            <span class="cta-left">
+              <span class="cta-icon" aria-hidden="true">
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </span>
+              <span>
+                <span class="cta-title">Portable Archive (.zip)</span>
+                <span class="cta-meta mono" id="dl-zip-meta">Unzip anywhere • Double-click start.bat</span>
+              </span>
+            </span>
+          </a>
+        </div>
+
+        <div class="trust-strip">
+          <span class="trust-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            100% Free &amp; Open Source
+          </span>
+          <span class="trust-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            No Account, No Ads, No Telemetry
+          </span>
+          <span class="trust-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            NVIDIA CUDA + Multi-Core CPU
+          </span>
+          <span class="trust-item">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+            No Node.js Required
+          </span>
+        </div>
+
+        <!-- Studio UI Visual Preview -->
+        <div class="preview-wrap" aria-label="TubeForge Studio interface preview">
+          <div class="preview-bar">
+            <div class="window-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+            <div class="mono" style="color: var(--fg-muted);">http://127.0.0.1:8000 — TubeForge Studio</div>
+            <div class="preview-badges mono">
+              <span class="badge-chip gpu">RTX GPU CUDA • large-v3-turbo</span>
+              <span class="badge-chip live">STREAMING LIVE</span>
+            </div>
+          </div>
+
+          <div class="preview-body">
+            <div class="mock-panel">
+              <div class="mock-url mono">
+                <span>https://www.youtube.com/watch?v=...</span>
+                <span style="color: var(--cyan); font-weight: 600;">21 ms cache</span>
+              </div>
+              <div class="mock-tabs">
+                <div class="mock-tab">Video (4K)</div>
+                <div class="mock-tab">Audio (M4A)</div>
+                <div class="mock-tab active">Subtitles (GPU)</div>
+              </div>
+              <div style="font-size: 12px; color: var(--fg-muted); display: flex; justify-content: space-between;">
+                <span>Video Download [1080p MP4]</span>
+                <span class="mono" style="color: var(--cyan);">25.0 MB/s • 100%</span>
+              </div>
+              <div class="led-meter" aria-hidden="true">
+                <div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div>
+                <div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div>
+                <div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div>
+                <div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div>
+                <div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div>
+                <div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div><div class="led-seg done"></div>
+              </div>
+              <div style="font-size: 12px; color: var(--fg-muted); display: flex; justify-content: space-between; margin-top: 4px;">
+                <span>GPU Whisper Transcription (int8_float16)</span>
+                <span class="mono" style="color: #4ade80;">75× Real-Time</span>
+              </div>
+              <div class="led-meter" aria-hidden="true">
+                <div class="led-seg on"></div><div class="led-seg on"></div><div class="led-seg on"></div><div class="led-seg on"></div>
+                <div class="led-seg on"></div><div class="led-seg on"></div><div class="led-seg on"></div><div class="led-seg on"></div>
+                <div class="led-seg on"></div><div class="led-seg on"></div><div class="led-seg on"></div><div class="led-seg on"></div>
+                <div class="led-seg on"></div><div class="led-seg on"></div><div class="led-seg on"></div><div class="led-seg on"></div>
+                <div class="led-seg on"></div><div class="led-seg on"></div><div class="led-seg"></div><div class="led-seg"></div>
+                <div class="led-seg"></div><div class="led-seg"></div><div class="led-seg"></div><div class="led-seg"></div>
+              </div>
+            </div>
+
+            <div class="mock-panel">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span class="mono" style="font-size: 11.5px; color: var(--cyan); font-weight: 600;">LIVE SRT / VTT EDITOR</span>
+                <span class="mono" style="font-size: 11px; color: var(--fg-muted);">EN 99.9% • UTF-8 BOM</span>
+              </div>
+              <div class="mock-cue">
+                <div class="mock-cue-head mono">
+                  <span class="cue-num">#1</span>
+                  <span>00:00:00,000 → 00:00:03,420</span>
+                </div>
+                <div class="mock-cue-text">Cues stream live as Whisper finishes each segment — edit text or timestamps immediately.</div>
+              </div>
+              <div class="mock-cue">
+                <div class="mock-cue-head mono">
+                  <span class="cue-num">#2</span>
+                  <span>00:00:03,580 → 00:00:06,900</span>
+                </div>
+                <div class="mock-cue-text">支持简体中文与繁體中文 OpenCC 自动转换，以及词边界智能断句。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Bento -->
+    <section class="block" id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker mono">All-in-One Local Studio</div>
+          <h2>Everything you need in one desktop window</h2>
+          <p class="section-desc">Built for speed on real Windows hardware — from 4K muxing to 6 GB VRAM Whisper inference.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            </div>
+            <h3>4K Video &amp; Fast Audio Downloads</h3>
+            <p>Pick any resolution up to 4K 60fps in MP4 or WebM, or extract native zero-reencode M4A and fast LAME MP3 audio with 8-way concurrent fragments and up to 3 parallel downloads.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+            </div>
+            <h3>Local GPU &amp; CPU Whisper AI</h3>
+            <p>Runs <code class="mono" style="color: var(--cyan);">faster-whisper</code> (<code class="mono">small</code> to <code class="mono">large-v3</code>) with <code class="mono">int8_float16</code> 6 GB VRAM optimization, language-safe batched GPU decoding, and automatic multi-core CPU fallback.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </div>
+            <h3>Zero-Copy Local File Picker</h3>
+            <p>Transcribe multi-GB MP4, MKV, MOV, or WAV files straight from your hard drive using Windows' native file dialog — no browser upload lag and your original file is never touched.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            </div>
+            <h3>Live-Streaming SRT &amp; VTT Editor</h3>
+            <p>Watch subtitle cues stream live into the editor while transcription runs. Edit timestamps or text cue-by-cue, switch to Raw <code class="mono">.srt</code>, Find &amp; Replace, and export with optional UTF-8 BOM.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            </div>
+            <h3>Chinese &amp; Caption Track Intelligence</h3>
+            <p>Fetch manual or auto YouTube captions with Pinyin-only track warnings, automatic OpenCC Simplified/Traditional Hanzi conversion, and <code class="mono">jieba</code> word-aware Chinese line splitting.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <h3>100% Local &amp; Private</h3>
+            <p>Runs strictly on <code class="mono">127.0.0.1</code> using your own PC and home connection. Temporary files are automatically purged after transfer, with zero accounts, ads, or cloud tracking.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Speed Highlights -->
+    <section class="block" id="performance" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker mono">Benchmarked Optimization</div>
+          <h2>Engineered to cut every second of waiting</h2>
+          <p class="section-desc">Measured on an NVIDIA RTX 4050 Laptop GPU (6 GB VRAM) running TubeForge Studio v0.4.</p>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-val mono">21 ms</div>
+            <div class="stat-label">Cached Link Inspect</div>
+            <div class="stat-note">Instant 0 ms trigger on paste + 5-min metadata cache</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val mono">~1.0 GB</div>
+            <div class="stat-label">GPU VRAM Usage</div>
+            <div class="stat-note"><code class="mono">int8_float16</code> keeps <code class="mono">large-v3-turbo</code> lean on 6 GB GPUs</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val mono">3–4.5×</div>
+            <div class="stat-label">Faster Whisper</div>
+            <div class="stat-note">Batched non-CJK GPU + tuned sequential CJK pipeline</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val mono">0 MB</div>
+            <div class="stat-label">Local Upload Copy</div>
+            <div class="stat-note">Native picker lets FFmpeg read disk media in place</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Step Install Guide -->
+    <section class="block" id="install">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker mono">Quick Start</div>
+          <h2>Up and running in 3 simple steps</h2>
+          <p class="section-desc">One single download automatically configures NVIDIA CUDA or CPU-only mode for your machine.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num mono">1</div>
+            <h3>Download Installer or ZIP</h3>
+            <p>Grab <strong style="color: var(--fg);">TubeForge-Studio-Setup.exe</strong> for Start Menu &amp; Desktop shortcuts, or the portable <strong style="color: var(--fg);">.zip</strong> to run from any folder without installing.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num mono">2</div>
+            <h3>Automatic GPU / CPU Setup</h3>
+            <p>On first launch, smart setup checks Python 3.11+ &amp; FFmpeg, creates a private virtual environment, and installs CUDA 12 libraries <em>only</em> if an NVIDIA GPU is detected.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num mono">3</div>
+            <h3>Launch &amp; Create</h3>
+            <p>TubeForge Studio opens in its own standalone desktop window. Paste any YouTube link or pick a local file to start downloading or generating subtitles right away.</p>
+          </div>
+        </div>
+
+        <div class="callout" role="note">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <div>
+            <strong>Windows SmartScreen note:</strong> Because TubeForge Studio is a free indie open-source project without a paid code-signing certificate, Windows may show <em>"Windows protected your PC"</em> on the first run. Click <strong>More info → Run anyway</strong>, or inspect every line of source code on <a href="https://github.com/Purebloodhuman/tubeforge-studio" target="_blank" rel="noopener noreferrer">GitHub</a>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="block" id="faq" style="padding-top: 24px;">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker mono">Questions</div>
+          <h2>Frequently Asked Questions</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item">
+            <summary>
+              <span>Do I need an NVIDIA GPU to use TubeForge Studio?</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-body">
+              No. The exact same installer works on both NVIDIA and non-NVIDIA laptops. During first-time setup, it automatically checks for an NVIDIA GPU: if found, it enables fast CUDA acceleration; otherwise, it skips CUDA downloads and runs Whisper on multi-threaded CPU (<code>int8</code>).
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Why is the installer only ~1.5 MB?</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-body">
+              Instead of forcing everyone to download a 3 GB bundle with unused GPU drivers, TubeForge Studio ships the lightweight app + pre-built frontend UI and installs only the exact Python packages and optional CUDA libraries needed for your PC on first launch. Whisper AI models download on demand the first time you pick a model.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>What if YouTube updates and downloads stop working?</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-body">
+              Just click <strong>Update yt-dlp</strong> in your Start Menu folder (or double-click <code>update_ytdlp.bat</code> in the portable folder). It updates <code>yt-dlp</code> inside the app's private environment in seconds.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Where does TubeForge Studio install, and how do I uninstall it?</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-body">
+              The <code>.exe</code> installer installs cleanly per-user into <code>%LOCALAPPDATA%\TubeForge Studio</code> (no Admin UAC prompt required). You can remove it anytime from Windows <strong>Settings → Apps</strong>, which also cleans up its virtual environment and temporary folders.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Is it really 100% free?</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="faq-body">
+              Yes — 100% free and open source. Because everything runs locally on your own computer, there are no cloud API bills, no watermarks, no subscriptions, and no duration caps.
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div class="mono">TubeForge Studio • Built for fast local media workflows</div>
+      <div class="footer-links">
+        <a href="https://github.com/Purebloodhuman/tubeforge-studio" target="_blank" rel="noopener noreferrer">Source Code</a>
+        <a href="https://github.com/Purebloodhuman/tubeforge-studio/releases" target="_blank" rel="noopener noreferrer">All Releases</a>
+        <a href="https://github.com/Purebloodhuman/tubeforge-studio/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // Auto-sync download links & sizes with the latest GitHub Release (falls back cleanly to v0.4)
+    (async () => {
+      try {
+        const res = await fetch("https://api.github.com/repos/Purebloodhuman/tubeforge-studio/releases/latest", {
+          headers: { Accept: "application/vnd.github+json" },
+        });
+        if (!res.ok) return;
+        const rel = await res.json();
+        const tag = rel.tag_name;
+        if (!tag) return;
+
+        const navVer = document.getElementById("nav-version");
+        const heroLabel = document.getElementById("hero-release-label");
+        if (navVer) navVer.textContent = tag;
+        if (heroLabel) heroLabel.textContent = `Release ${tag} • Windows 10 / 11 (64-bit) • GPU + CPU Auto-Detect`;
+
+        const fmtSize = (bytes) => {
+          if (!bytes) return "";
+          const mb = bytes / (1024 * 1024);
+          return mb >= 1 ? `${mb.toFixed(2)} MB` : `${Math.round(bytes / 1024)} KB`;
+        };
+
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const exe = assets.find((a) => /\.exe$/i.test(a.name));
+        const zip = assets.find((a) => /\.zip$/i.test(a.name) && !/ffmpeg/i.test(a.name));
+
+        if (exe) {
+          const btn = document.getElementById("dl-exe-btn");
+          const meta = document.getElementById("dl-exe-meta");
+          if (btn) btn.href = exe.browser_download_url;
+          if (meta) meta.textContent = `${tag} (${fmtSize(exe.size)}) • GPU & CPU auto-detect • Shortcuts`;
+        }
+        if (zip) {
+          const btn = document.getElementById("dl-zip-btn");
+          const meta = document.getElementById("dl-zip-meta");
+          if (btn) btn.href = zip.browser_download_url;
+          if (meta) meta.textContent = `${tag} (${fmtSize(zip.size)}) • Unzip & run start.bat`;
+        }
+      } catch {
+        // Keep static v0.4 fallback URLs
+      }
+    })();
+  </script>
+</body>
+</html>
