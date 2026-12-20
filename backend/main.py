@@ -70,7 +70,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="TubeForge Studio",
     description="Unified local YouTube media downloader & GPU-accelerated Whisper SRT studio",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 

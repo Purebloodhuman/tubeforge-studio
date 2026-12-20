@@ -210,8 +210,8 @@ export function SubtitleOptions({
               className="bento-input w-full px-2.5 py-2 rounded-xl text-xs cursor-pointer"
             >
               <option value="small">small — ~1.5 GB VRAM (Fastest draft)</option>
-              <option value="medium">medium — ~3.0 GB VRAM (Balanced)</option>
-              <option value="large-v3-turbo">large-v3-turbo — ~3.5 GB VRAM (Recommended)</option>
+              <option value="medium">medium — ~1.8 GB VRAM int8_float16 (Balanced)</option>
+              <option value="large-v3-turbo">large-v3-turbo — ~2.0 GB VRAM int8_float16 (Recommended)</option>
               <option value="large-v3">large-v3 — ~4.5 GB VRAM int8_float16 (Max accuracy)</option>
             </select>
           </div>

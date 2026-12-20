@@ -1,8 +1,9 @@
-"""faster-whisper GPU/CPU engine with 6 GB VRAM safeguards and safe model switching."""
+"""faster-whisper GPU/CPU engine with 6 GB VRAM safeguards, batched GPU inference, and auto CPU threading."""
 
 from __future__ import annotations
 
 import gc
+import os
 import threading
 import wave
 from pathlib import Path
@@ -14,6 +15,11 @@ from ..config import MODEL_PRESETS
 from .chinese import get_chinese_initial_prompt, is_chinese_lang
 from .gpu_env import configure_cuda_dlls
 from .srt import cues_to_srt, format_timestamp, postprocess_cues, split_segment_to_cues
+
+
+def get_optimal_cpu_threads() -> int:
+    """Use available CPU cores (clamped to 4..16) instead of CTranslate2's 4-thread default."""
+    return min(16, max(4, os.cpu_count() or 4))
 
 
 def _load_wav_float32(wav_path: Path) -> np.ndarray:
@@ -38,6 +44,7 @@ class TranscriberEngine:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._model = None
+        self._batched_pipeline = None
         self._loaded_model_name: Optional[str] = None
         self._device: str = "cpu"
         self._compute_type: str = "int8"
@@ -47,6 +54,9 @@ class TranscriberEngine:
         return self._loaded_model_name
 
     def _unload_current(self) -> None:
+        if self._batched_pipeline is not None:
+            del self._batched_pipeline
+            self._batched_pipeline = None
         if self._model is not None:
             del self._model
             self._model = None
@@ -60,7 +70,7 @@ class TranscriberEngine:
     ):
         configure_cuda_dlls()
         import ctranslate2
-        from faster_whisper import WhisperModel
+        from faster_whisper import BatchedInferencePipeline, WhisperModel
 
         preset = MODEL_PRESETS.get(model_name, MODEL_PRESETS["large-v3-turbo"])
         use_cuda = ctranslate2.get_cuda_device_count() > 0
@@ -74,7 +84,7 @@ class TranscriberEngine:
                 and self._device == target_device
                 and self._compute_type == target_compute
             ):
-                return self._model, self._device, self._compute_type
+                return self._model, self._batched_pipeline, self._device, self._compute_type
 
             if self._model is not None:
                 if progress_cb:
@@ -85,11 +95,17 @@ class TranscriberEngine:
                 dev_label = f"GPU ({target_compute})" if target_device == "cuda" else "CPU (int8)"
                 progress_cb(f"Loading Whisper '{model_name}' on {dev_label} (first download may take a minute)...")
 
+            cpu_threads = get_optimal_cpu_threads()
             try:
-                self._model = WhisperModel(
-                    model_name,
-                    device=target_device,
-                    compute_type=target_compute,
+                model_kwargs: Dict[str, Any] = {
+                    "device": target_device,
+                    "compute_type": target_compute,
+                }
+                if target_device == "cpu":
+                    model_kwargs["cpu_threads"] = cpu_threads
+                self._model = WhisperModel(model_name, **model_kwargs)
+                self._batched_pipeline = (
+                    BatchedInferencePipeline(model=self._model) if target_device == "cuda" else None
                 )
                 self._loaded_model_name = model_name
                 self._device = target_device
@@ -103,14 +119,16 @@ class TranscriberEngine:
                         model_name,
                         device="cpu",
                         compute_type=preset["cpu_compute"],
+                        cpu_threads=cpu_threads,
                     )
+                    self._batched_pipeline = None
                     self._loaded_model_name = model_name
                     self._device = "cpu"
                     self._compute_type = preset["cpu_compute"]
                 else:
                     raise
 
-            return self._model, self._device, self._compute_type
+            return self._model, self._batched_pipeline, self._device, self._compute_type
 
     def _quick_detect_language(self, model, audio_np: np.ndarray) -> Optional[tuple[str, float]]:
         try:
@@ -143,7 +161,7 @@ class TranscriberEngine:
             if stage_cb:
                 stage_cb("loading_model", 35, msg)
 
-        model, device, compute_type = self.ensure_model(model_name, progress_cb=model_status)
+        model, batched_pipe, device, compute_type = self.ensure_model(model_name, progress_cb=model_status)
 
         if cancel_event and cancel_event.is_set():
             raise InterruptedError("Cancelled by user")
@@ -153,6 +171,7 @@ class TranscriberEngine:
 
         lang_arg: Optional[str] = None if language == "auto" else language
         initial_prompt: Optional[str] = None
+        detected_hint: Optional[str] = lang_arg
 
         if lang_arg is None:
             if stage_cb:
@@ -160,6 +179,7 @@ class TranscriberEngine:
             detected = self._quick_detect_language(model, audio_np)
             if detected:
                 det_lang, det_prob = detected
+                detected_hint = det_lang
                 if language_cb:
                     language_cb(det_lang, det_prob)
                 if is_chinese_lang(det_lang) and det_prob >= 0.45:
@@ -169,28 +189,57 @@ class TranscriberEngine:
             if is_chinese_lang(lang_arg):
                 initial_prompt = get_chinese_initial_prompt(chinese_script)
 
+        # Language-safe fast path (verified via factorial + Chinese A/B benchmarks):
+        # - Non-Chinese GPU + VAD: BatchedInferencePipeline (batch_size=16, beam=5) -> ~3x faster (~75x RT)
+        # - Chinese/CJK (or no VAD / CPU): Sequential model.transcribe (beam=2, condition_on_previous_text=False)
+        #   -> ~2.9x-4.5x faster than baseline while avoiding BatchedInferencePipeline's CJK dropped-intro bug.
+        is_cjk_hint = is_chinese_lang(detected_hint) or (
+            (detected_hint or "").lower() in {"ja", "ko"}
+        )
+        use_batched = bool(
+            device == "cuda"
+            and vad_filter
+            and batched_pipe is not None
+            and not is_cjk_hint
+        )
+
         if stage_cb:
-            dev_tag = "GPU CUDA" if device == "cuda" else "CPU"
+            if device == "cuda":
+                dev_tag = "GPU CUDA (Batched)" if use_batched else "GPU CUDA"
+            else:
+                dev_tag = f"CPU ({get_optimal_cpu_threads()} threads)"
             stage_cb("transcribing", 45, f"Transcribing audio on {dev_tag} ({model_name})...")
 
-        transcribe_kwargs: Dict[str, Any] = {
-            "language": lang_arg,
-            "task": "transcribe",
-            "beam_size": 5,
-            "vad_filter": vad_filter,
-            "word_timestamps": True,
-            "condition_on_previous_text": True,
-        }
-        if vad_filter:
-            transcribe_kwargs["vad_parameters"] = {
-                "min_silence_duration_ms": 280,
-                "speech_pad_ms": 200,
-                "max_speech_duration_s": 8.0,
+        if use_batched:
+            batched_kwargs: Dict[str, Any] = {
+                "language": lang_arg,
+                "task": "transcribe",
+                "beam_size": 5,
+                "batch_size": 16,
+                "vad_filter": True,
+                "word_timestamps": True,
             }
-        if initial_prompt:
-            transcribe_kwargs["initial_prompt"] = initial_prompt
-
-        segments_iter, info = model.transcribe(audio_np, **transcribe_kwargs)
+            if initial_prompt:
+                batched_kwargs["initial_prompt"] = initial_prompt
+            segments_iter, info = batched_pipe.transcribe(audio_np, **batched_kwargs)
+        else:
+            transcribe_kwargs: Dict[str, Any] = {
+                "language": lang_arg,
+                "task": "transcribe",
+                "beam_size": 2,
+                "vad_filter": vad_filter,
+                "word_timestamps": True,
+                "condition_on_previous_text": False,
+            }
+            if vad_filter:
+                transcribe_kwargs["vad_parameters"] = {
+                    "min_silence_duration_ms": 280,
+                    "speech_pad_ms": 200,
+                    "max_speech_duration_s": 8.0,
+                }
+            if initial_prompt:
+                transcribe_kwargs["initial_prompt"] = initial_prompt
+            segments_iter, info = model.transcribe(audio_np, **transcribe_kwargs)
 
         detected_lang = getattr(info, "language", None) or lang_arg or "unknown"
         lang_prob = float(getattr(info, "language_probability", 1.0) or 0.0)

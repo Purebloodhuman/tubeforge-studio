@@ -1,11 +1,13 @@
 """Tests for Chinese OpenCC conversion, Pinyin detection, VTT/SRT parsing, and cue serialization."""
 
+from backend.config import MODEL_PRESETS
 from backend.services.chinese import (
     clean_chinese_cue_text,
     convert_chinese_text,
     is_likely_pinyin_text,
 )
 from backend.services.srt import cues_to_srt, cues_to_vtt, parse_vtt_or_srt
+from backend.services.transcriber import get_optimal_cpu_threads
 
 
 def test_opencc_and_artifact_cleanup() -> None:
@@ -40,3 +42,10 @@ Second line
     vtt = cues_to_vtt(cues)
     assert vtt.startswith("WEBVTT")
     assert "00:00:01.000 --> 00:00:03.000" in vtt
+
+
+def test_whisper_presets_and_cpu_threads() -> None:
+    assert MODEL_PRESETS["large-v3-turbo"]["cuda_compute"] == "int8_float16"
+    assert MODEL_PRESETS["medium"]["cuda_compute"] == "int8_float16"
+    threads = get_optimal_cpu_threads()
+    assert 4 <= threads <= 16
