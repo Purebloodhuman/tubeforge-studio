@@ -22,8 +22,8 @@ Unified local Windows desktop web application combining **YouTube 4K video, audi
 
 **Download Page:** https://purebloodhuman.github.io/tubeforge-studio/
 
-- **Option A — Windows Installer (Recommended):** Download **`TubeForge-Studio-Setup-v0.5-Windows.exe`** from [GitHub Releases](https://github.com/Purebloodhuman/tubeforge-studio/releases/latest) and run it. Installs cleanly per-user into `%LOCALAPPDATA%\TubeForge Studio` (no Admin UAC prompt), creates **Desktop**, **Start Menu**, **Update yt-dlp**, and **Uninstall** shortcuts, and preserves your Python environment on upgrades.
-- **Option B — Portable ZIP:** Download **`TubeForge-Studio-v0.5-Windows.zip`**, unzip it anywhere (e.g. `C:\Apps\TubeForge-Studio`), and double-click **`start.bat`**.
+- **Option A — Windows Installer (Recommended):** Download **`TubeForge-Studio-Setup-v0.4.1-Windows.exe`** from [GitHub Releases](https://github.com/Purebloodhuman/tubeforge-studio/releases/latest) and run it. Installs cleanly per-user into `%LOCALAPPDATA%\TubeForge Studio` (no Admin UAC prompt), creates **Desktop**, **Start Menu**, **Update yt-dlp**, and **Uninstall** shortcuts, and preserves your Python environment on upgrades.
+- **Option B — Portable ZIP:** Download **`TubeForge-Studio-v0.4.1-Windows.zip`**, unzip it anywhere (e.g. `C:\Apps\TubeForge-Studio`), and double-click **`start.bat`**.
 - **First-time automatic setup (`setup.ps1`):**
   - Checks **Python 3.11–3.13** and **FFmpeg** (installing via `winget` if missing, or using bundled `tools\ffmpeg\bin` if present).
   - Creates `backend\.venv` and installs core Python packages.
@@ -61,13 +61,13 @@ Run this script to build `frontend/dist`, package the portable `.zip`, and compi
 
 ```powershell
 # Standard portable ZIP + Inno Setup .exe installer
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.5
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4.1
 
 # Portable ZIP only (skip Inno Setup .exe compilation)
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.5 -SkipInstaller
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4.1 -SkipInstaller
 
 # Self-contained ZIP + .exe with ffmpeg.exe + ffprobe.exe bundled inside tools\ffmpeg\bin
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.5 -IncludeFfmpeg
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4.1 -IncludeFfmpeg
 ```
 
 ### Public Download Website (`docs/`)

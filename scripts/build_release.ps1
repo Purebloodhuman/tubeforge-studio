@@ -2,7 +2,7 @@
     [switch]$IncludeFfmpeg,
     [switch]$SkipFrontendBuild,
     [switch]$SkipInstaller,
-    [string]$Version = "v0.5"
+    [string]$Version = "v0.4.1"
 )
 
 $ErrorActionPreference = "Stop"
