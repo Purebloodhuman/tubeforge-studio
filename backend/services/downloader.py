@@ -55,18 +55,49 @@ def _format_eta(seconds: float | int | None) -> str:
 
 def _build_video_format_selector(quality: int | None, video_format: str) -> str:
     h_filter = f"[height<={quality}]" if quality else ""
-    if video_format == "webm":
-        return (
-            f"bestvideo{h_filter}[ext=webm]+bestaudio[ext=webm]/"
-            f"bestvideo{h_filter}+bestaudio/"
-            f"best{h_filter}/best"
-        )
-    return (
-        f"bestvideo{h_filter}[vcodec^=avc1]+bestaudio[ext=m4a]/"
-        f"bestvideo{h_filter}[ext=mp4]+bestaudio[ext=m4a]/"
-        f"bestvideo{h_filter}+bestaudio/"
-        f"best{h_filter}/best"
+    t_filter = (
+        f"[height>={max(144, quality - 16)}][height<={quality + 16}]"
+        if quality
+        else ""
     )
+    no_hls = "[protocol!=m3u8_native][protocol!=m3u8]"
+
+    if video_format == "webm":
+        parts = []
+        if t_filter:
+            parts.append(f"bestvideo{t_filter}[ext=webm]{no_hls}+bestaudio[ext=webm]{no_hls}")
+            parts.append(f"bestvideo{t_filter}[ext=webm]+bestaudio[ext=webm]")
+            parts.append(f"bestvideo{t_filter}{no_hls}+bestaudio{no_hls}")
+        parts.extend(
+            [
+                f"bestvideo{h_filter}[ext=webm]{no_hls}+bestaudio[ext=webm]{no_hls}",
+                f"bestvideo{h_filter}[ext=webm]+bestaudio[ext=webm]",
+                f"bestvideo{h_filter}+bestaudio",
+                f"best{h_filter}/best",
+            ]
+        )
+        return "/".join(parts)
+
+    parts = []
+    if t_filter:
+        # Match requested resolution tier first (avc1 for 1080p and below; av01/mp4 or vp9 for 1440p/4K)
+        parts.append(f"bestvideo{t_filter}[vcodec^=avc1]{no_hls}+bestaudio[ext=m4a]{no_hls}")
+        parts.append(f"bestvideo{t_filter}[ext=mp4]{no_hls}+bestaudio[ext=m4a]{no_hls}")
+        parts.append(f"bestvideo{t_filter}{no_hls}+bestaudio[ext=m4a]{no_hls}")
+        parts.append(f"bestvideo{t_filter}{no_hls}+bestaudio{no_hls}")
+        parts.append(f"bestvideo{t_filter}[vcodec^=avc1]+bestaudio[ext=m4a]")
+        parts.append(f"bestvideo{t_filter}[ext=mp4]+bestaudio[ext=m4a]")
+    parts.extend(
+        [
+            f"bestvideo{h_filter}[vcodec^=avc1]{no_hls}+bestaudio[ext=m4a]{no_hls}",
+            f"bestvideo{h_filter}[ext=mp4]{no_hls}+bestaudio[ext=m4a]{no_hls}",
+            f"bestvideo{h_filter}[vcodec^=avc1]+bestaudio[ext=m4a]",
+            f"bestvideo{h_filter}[ext=mp4]+bestaudio[ext=m4a]",
+            f"bestvideo{h_filter}+bestaudio",
+            f"best{h_filter}/best",
+        ]
+    )
+    return "/".join(parts)
 
 
 def _build_audio_format_selector(audio_format: str, audio_bitrate: str) -> str:

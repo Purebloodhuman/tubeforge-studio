@@ -9,7 +9,7 @@ Unified local Windows desktop web application combining **YouTube 4K video, audi
 ## Features
 
 - **Instant YouTube Inspection & Metadata Cache:** Paste any YouTube link (instant 0 ms inspect on Paste / `Ctrl+V` with 5-minute cached metadata lookup) to load video resolutions/sizes, FPS, channel/views/upload date, and all manual/auto caption tracks with Chinese Pinyin detection.
-- **Video Download:** Dynamic resolution picker (up to 4K / 60fps or Best Available) with **MP4** and **WebM** containers, estimated output sizes, 24-segment LED progress meter (cyan download → amber FFmpeg merge → emerald ready), transfer speed/ETA, mid-download Abort, and immediate temp cleanup.
+- **Video Download:** Dynamic resolution picker (up to true 4K / 60fps in MP4 & WebM or Best Available) with accurate direct-HTTPS output size estimates, 24-segment LED progress meter (cyan download → amber FFmpeg merge → emerald ready), transfer speed/ETA, mid-download Abort, and immediate temp cleanup.
 - **Audio Extraction:** **MP3** and **M4A (AAC)** extraction (zero-reencode native `.m4a` copy + fast LAME MP3 encoding) with selectable bitrates (`Best`, `320`, `192`, `128 kbps`) and estimated output size.
 - **GPU & CPU Whisper Subtitle Generation:** Local `faster-whisper` (`small`, `medium`, `large-v3-turbo`, `large-v3` tuned for 6 GB VRAM with `int8_float16`, language-safe batched GPU inference, single-pass language detection, and silent background warm-up when cached locally) from YouTube URLs or **zero-copy native local file picker** (plus drag-and-drop fallback up to 2 GB). Includes an in-app **Compute Device selector (`Auto` / `GPU CUDA` / `CPU int8`)**, smart default model (`large-v3-turbo` on GPU, `small` on CPU-only PCs), Silero VAD, contextual OpenCC Simplified/Traditional Chinese script selector (shown only for Auto-detect & Chinese), and `jieba` word-aware cue splitting.
 - **Merged Existing YouTube Captions:** Searchable Manual & Auto track picker with Pinyin-only detection, OpenCC conversion (for Chinese tracks), and side-by-side **Open in Editor** and **Quick Download (`.srt` / `.vtt`)**.
@@ -22,8 +22,8 @@ Unified local Windows desktop web application combining **YouTube 4K video, audi
 
 **Download Page:** https://purebloodhuman.github.io/tubeforge-studio/
 
-- **Option A — Windows Installer (Recommended):** Download **`TubeForge-Studio-Setup-v0.4.1-Windows.exe`** from [GitHub Releases](https://github.com/Purebloodhuman/tubeforge-studio/releases/latest) and run it. Installs cleanly per-user into `%LOCALAPPDATA%\TubeForge Studio` (no Admin UAC prompt), creates **Desktop**, **Start Menu**, **Update yt-dlp**, and **Uninstall** shortcuts, and preserves your Python environment on upgrades.
-- **Option B — Portable ZIP:** Download **`TubeForge-Studio-v0.4.1-Windows.zip`**, unzip it anywhere (e.g. `C:\Apps\TubeForge-Studio`), and double-click **`start.bat`**.
+- **Option A — Windows Installer (Recommended):** Download **`TubeForge-Studio-Setup-v0.4.2-Windows.exe`** from [GitHub Releases](https://github.com/Purebloodhuman/tubeforge-studio/releases/latest) and run it. Installs cleanly per-user into `%LOCALAPPDATA%\TubeForge Studio` (no Admin UAC prompt), creates **Desktop**, **Start Menu**, **Update yt-dlp**, and **Uninstall** shortcuts, and preserves your Python environment on upgrades.
+- **Option B — Portable ZIP:** Download **`TubeForge-Studio-v0.4.2-Windows.zip`**, unzip it anywhere (e.g. `C:\Apps\TubeForge-Studio`), and double-click **`start.bat`**.
 - **First-time automatic setup (`setup.ps1`):**
   - Checks **Python 3.11–3.13** and **FFmpeg** (installing via `winget` if missing, or using bundled `tools\ffmpeg\bin` if present).
   - Creates `backend\.venv` and installs core Python packages.
@@ -61,13 +61,13 @@ Run this script to build `frontend/dist`, package the portable `.zip`, and compi
 
 ```powershell
 # Standard portable ZIP + Inno Setup .exe installer
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4.1
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4.2
 
 # Portable ZIP only (skip Inno Setup .exe compilation)
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4.1 -SkipInstaller
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4.2 -SkipInstaller
 
 # Self-contained ZIP + .exe with ffmpeg.exe + ffprobe.exe bundled inside tools\ffmpeg\bin
-powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4.1 -IncludeFfmpeg
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1 -Version v0.4.2 -IncludeFfmpeg
 ```
 
 ### Public Download Website (`docs/`)

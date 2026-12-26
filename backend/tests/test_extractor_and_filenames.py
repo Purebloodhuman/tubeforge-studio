@@ -115,3 +115,25 @@ def test_fetch_youtube_info_uses_cache_unless_force_refresh() -> None:
 
 def test_is_model_cached_locally_safe_bool() -> None:
     assert is_model_cached_locally("definitely-not-a-real-whisper-model-xyz") is False
+
+
+def test_video_size_ignores_inflated_hls_and_matches_true_tier() -> None:
+    raw = {
+        "id": "dQw4w9WgXcQ",
+        "title": "4K HLS vs HTTPS Size Check",
+        "channel": "Demo",
+        "duration": 200,
+        "formats": [
+            # Real direct HTTPS streams
+            {"format_id": "401", "vcodec": "av01.0.12M.08", "acodec": "none", "height": 2160, "fps": 25, "ext": "mp4", "protocol": "https", "filesize": 240_000_000, "tbr": 9000},
+            {"format_id": "137", "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "fps": 25, "ext": "mp4", "protocol": "https", "filesize": 80_000_000, "tbr": 3000},
+            {"format_id": "140", "vcodec": "none", "acodec": "mp4a.40.2", "ext": "m4a", "protocol": "https", "filesize": 3_000_000, "abr": 128},
+            # Inflated HLS m3u8_native streams (no exact filesize, huge peak tbr)
+            {"format_id": "625", "vcodec": "vp09.00.50.08", "acodec": "none", "height": 2160, "fps": 25, "ext": "mp4", "protocol": "m3u8_native", "filesize": None, "tbr": 19117},
+            {"format_id": "270", "vcodec": "avc1.640028", "acodec": "none", "height": 1080, "fps": 25, "ext": "mp4", "protocol": "m3u8_native", "filesize": None, "tbr": 4688},
+        ],
+    }
+    parsed = parse_video_info(raw, "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+    by_h = {q.height: q for q in parsed.video_qualities}
+    assert by_h[2160].approx_size_mp4 == 243_000_000
+    assert by_h[1080].approx_size_mp4 == 83_000_000

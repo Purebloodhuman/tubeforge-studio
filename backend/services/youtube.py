@@ -188,18 +188,59 @@ def _estimate_stream_bytes(fmt: dict[str, Any], duration: int | None) -> int | N
     return None
 
 
+def _is_hls_format(fmt: dict[str, Any]) -> bool:
+    proto = str(fmt.get("protocol") or "").lower()
+    return "m3u8" in proto
+
+
+def _stream_sort_key(fmt: dict[str, Any]) -> tuple[int, float, float, float]:
+    """Approximate yt-dlp's default stream ranking: prefer direct HTTPS, higher fps, known filesize/bitrate."""
+    has_exact_size = 1 if isinstance(fmt.get("filesize"), (int, float)) and fmt["filesize"] > 0 else 0
+    fps = float(fmt.get("fps") or 0)
+    tbr = float(fmt.get("tbr") or fmt.get("vbr") or fmt.get("abr") or 0)
+    size = float(fmt.get("filesize") or fmt.get("filesize_approx") or 0)
+    return (has_exact_size, fps, tbr, size)
+
+
 def _pick_best_audio_bytes(formats: list[dict[str, Any]], preferred_ext: str, duration: int | None) -> int:
     candidates = [
         f
         for f in formats
         if f.get("vcodec") == "none" and f.get("acodec") not in (None, "none")
     ]
-    preferred = [f for f in candidates if f.get("ext") == preferred_ext]
-    pool = preferred or candidates
+    direct = [f for f in candidates if not _is_hls_format(f)]
+    base_pool = direct or candidates
+    preferred = [f for f in base_pool if f.get("ext") == preferred_ext]
+    pool = preferred or base_pool
     if not pool:
         return 0
-    best = max(pool, key=lambda f: float(f.get("abr") or f.get("tbr") or 0))
+    best = max(pool, key=lambda f: (1 if not _is_hls_format(f) else 0, float(f.get("abr") or f.get("tbr") or 0)))
     return _estimate_stream_bytes(best, duration) or 0
+
+
+def _pick_tier_video_stream(group: list[dict[str, Any]], video_format: str) -> dict[str, Any]:
+    """Mirror _build_video_format_selector priority so UI MB estimates match downloaded streams."""
+    direct = [f for f in group if not _is_hls_format(f)]
+    if video_format == "webm":
+        pools = (
+            [f for f in direct if f.get("ext") == "webm"],
+            direct,
+            [f for f in group if f.get("ext") == "webm"],
+            group,
+        )
+    else:
+        pools = (
+            [f for f in direct if str(f.get("vcodec", "")).startswith("avc1")],
+            [f for f in direct if f.get("ext") == "mp4"],
+            direct,
+            [f for f in group if str(f.get("vcodec", "")).startswith("avc1")],
+            [f for f in group if f.get("ext") == "mp4"],
+            group,
+        )
+    for pool in pools:
+        if pool:
+            return max(pool, key=_stream_sort_key)
+    return group[0]
 
 
 def _extract_video_qualities(formats: list[dict[str, Any]], duration: int | None) -> list[VideoQualityOption]:
@@ -228,8 +269,7 @@ def _extract_video_qualities(formats: list[dict[str, Any]], duration: int | None
         fps_values = [int(round(f["fps"])) for f in group if isinstance(f.get("fps"), (int, float))]
         max_fps = max(fps_values) if fps_values else None
 
-        mp4_pool = [f for f in group if f.get("ext") == "mp4" or str(f.get("vcodec", "")).startswith("avc1")]
-        best_mp4 = max(mp4_pool or group, key=lambda f: float(f.get("tbr") or f.get("vbr") or 0))
+        best_mp4 = _pick_tier_video_stream(group, "mp4")
         mp4_video_bytes = _estimate_stream_bytes(best_mp4, duration)
         mp4_has_audio = best_mp4.get("acodec") not in (None, "none")
         approx_mp4 = (
@@ -238,8 +278,7 @@ def _extract_video_qualities(formats: list[dict[str, Any]], duration: int | None
             else None
         )
 
-        webm_pool = [f for f in group if f.get("ext") == "webm"]
-        best_webm = max(webm_pool or group, key=lambda f: float(f.get("tbr") or f.get("vbr") or 0))
+        best_webm = _pick_tier_video_stream(group, "webm")
         webm_video_bytes = _estimate_stream_bytes(best_webm, duration)
         webm_has_audio = best_webm.get("acodec") not in (None, "none")
         approx_webm = (
